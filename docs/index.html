@@ -113,7 +113,7 @@ Licence: MIT. Icons from Lucide (ISC licence). Source: https://github.com/Rob-Mc
 <meta name="theme-color" content="#f7f6f2">
 <meta name="description" content="Contacts, a PandoPie template: a small address book run from a round pie menu. Your contacts stay in your browser.">
 <title>Contacts · PandoPie template</title>
-<meta name="claude:search" content="Contacts, a PandoPie template: a small address book with six made-up contacts, run from a round pie menu. Tap anywhere to open the pie, then flick or tap to list, add, search, edit or delete contacts, change the look, or open a command list. A small pie asks before deleting. One self-contained HTML file meant for people and AI agents to copy and adapt.">
+<meta name="claude:search" content="Contacts, a PandoPie template: a small address book with twenty made-up contacts, run from a round pie menu. Tap anywhere to open the pie, then flick or tap to list, add, search, edit or delete contacts, change the look, or open a command list. A small pie asks before deleting. One self-contained HTML file meant for people and AI agents to copy and adapt.">
 
 <!-- ============================== PandoPie: copy as-is (start) ============================== -->
 <style>/* PandoPie: the pie menu's own styles */
@@ -1658,6 +1658,20 @@ const SAMPLES = [
   { first: "Elena", last: "Petrova", company: "", phone: "+1 555-0105", email: "elena.p@example.com", notes: "Birthday on 14 July. Loves gardening." },
   { first: "Fatima", last: "Haddad", company: "Riverton Public Library", phone: "+1 555-0106", email: "fhaddad@library.example.com", notes: "Runs the Thursday book club." },
   { first: "Kenji", last: "Nakamura", company: "Nakamura Bikes", phone: "+1 555-0107", email: "kenji@nakamurabikes.example.com", notes: "Spring tune-up booked every April." },
+  { first: "Lucía", last: "Fernández", company: "Casa Lucía Bakery", phone: "+1 555-0108", email: "lucia@casalucia.example.com", notes: "Bakes the birthday cakes. Order a week ahead." },
+  { first: "Arjun", last: "Mehta", company: "Mehta & Rao Accounting", phone: "+1 555-0109", email: "arjun@mehtarao.example.com", notes: "Does the taxes each spring. Send receipts by March." },
+  { first: "Sofia", last: "Rossi", company: "", phone: "+1 555-0110", email: "sofia.rossi@example.com", notes: "Neighbour at number 12. Waters the plants when we travel." },
+  { first: "Kwame", last: "Mensah", company: "Green Lane Garage", phone: "+1 555-0111", email: "service@greenlane.example.com", notes: "Car service every 10,000 km." },
+  { first: "Ingrid", last: "Larsen", company: "Northwind Veterinary", phone: "+1 555-0112", email: "ingrid@northwindvet.example.com", notes: "Looks after Biscuit the cat. Vaccines due in October." },
+  { first: "Diego", last: "Morales", company: "Morales Landscaping", phone: "+1 555-0113", email: "diego@moraleslandscaping.example.com", notes: "Mows the lawn every other Tuesday." },
+  { first: "Hana", last: "Kim", company: "Riverton Piano School", phone: "+1 555-0114", email: "hana@pianoschool.example.com", notes: "Piano lessons on Wednesdays at 4 pm." },
+  { first: "Oliver", last: "Bennett", company: "", phone: "+1 555-0115", email: "oliver.b@example.com", notes: "Old university friend. Lives in Leeds." },
+  { first: "Priya", last: "Sharma", company: "Sunrise Yoga", phone: "+1 555-0116", email: "priya@sunriseyoga.example.com", notes: "Saturday morning class. Bring a mat." },
+  { first: "Mateus", last: "Silva", company: "Silva Electric", phone: "+1 555-0117", email: "mateus@silvaelectric.example.com", notes: "Rewired the garage. Gives free quotes." },
+  { first: "Aisha", last: "Bello", company: "Riverton Medical Centre", phone: "+1 555-0118", email: "reception@rivertonmed.example.com", notes: "Family doctor's office. Book check-ups by phone." },
+  { first: "Lars", last: "Johansson", company: "Johansson Movers", phone: "+1 555-0119", email: "lars@johanssonmovers.example.com", notes: "Moved us in 2024. Needs two weeks' notice." },
+  { first: "Mai", last: "Nguyen", company: "Pho Corner", phone: "+1 555-0120", email: "orders@phocorner.example.com", notes: "Best noodle soup in town. Closed on Mondays." },
+  { first: "Tomás", last: "Novák", company: "", phone: "+1 555-0121", email: "tomas.novak@example.com", notes: "Chess partner. Plays on Sunday afternoons." },
 ];
 const newId = () => "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
