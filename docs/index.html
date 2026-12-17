@@ -74,7 +74,7 @@ The app remembers the way you came, like Home › Contacts › Ann › Edit, and
 - Each step is an entry in the page's history, so the browser's back button, Android's back and the iPhone's swipe step back too, instead of leaving the page.
 - Esc steps back. So does `app.closeWindow` on the top window, so code that closes a window, like Delete, lands where you came from.
 - The back button is a BeerCSS round icon button (`<i aria-hidden="true">arrow_back</i>`, not a `<span>`) at the left of the top bar. A `<span>` with no class inside a round button is hidden by BeerCSS. Give it `data-close` and a `[data-back-to]` inside it, and the kit fills in the name from the title of the window underneath (its `aria-labelledby`, or `data-title`).
-- New and Edit use the same top bar, and also have Cancel and Save on the right, so the phone's keyboard never covers them. Back and Cancel both step back, and both ask before throwing away changes.
+- New and Edit use the same top bar, and also have Cancel and Save on the right, so the phone's keyboard never covers them. On a narrow screen (600px or less) Cancel and Save show only their icons, an X and a check, so the bar fits; give such buttons the class `bar-action`, an icon, a `<span>` label and an `aria-label`. Back and Cancel both step back, and both ask before throwing away changes.
 - `leave` is a function that can hold Back: return `true` to go, or a promise of the answer. The example's Edit window uses it to ask with `app.confirm` before throwing away unsaved changes, whichever way you go back, and also before ⌘K, Ctrl+K or the command list closes it, or code shows a window that is under it. A `save` from code never moves the windows, so it can't throw away what a person is typing.
 
 ## The rules (keep these)
@@ -407,6 +407,12 @@ dialog.max header h5 { margin: 0; min-inline-size: 0; overflow: hidden; text-ove
 dialog.max header button { flex: none; }
 /* BeerCSS paints a round button's icon with the button colour. A transparent button inherits, so set the glyph itself. */
 dialog.max header button.circle > i { color: var(--on-surface); }
+/* On a phone, Cancel and Save in the New and Edit top bar show only their icons, so the bar never runs wider than the screen. */
+dialog.max > header > nav { min-inline-size: 0; }
+@media (max-width: 600px) {
+  dialog.max header .bar-action { inline-size: 2.5rem; min-inline-size: 2.5rem; padding: 0; gap: 0; border-radius: 50%; }
+  dialog.max header .bar-action > span { display: none; }
+}
 /* On a wide screen the words stay in a form-width column. The window itself still fills the screen, so a click in the empty side is not a click on the dialog. */
 @media (min-width: 720px) {
   dialog.max > header > nav,
@@ -486,8 +492,8 @@ dialog.max header button.circle > i { color: var(--on-surface); }
     <nav>
       <button type="button" class="circle transparent" data-close aria-label="Back"><i aria-hidden="true">arrow_back</i><span data-back-to class="sr">Home</span></button>
       <h5 id="editTitle" class="max">New contact</h5>
-      <button type="button" class="border" data-close>Cancel</button>
-      <button type="submit" form="editForm"><i aria-hidden="true">check</i><span>Save</span></button>
+      <button type="button" class="border bar-action" data-close aria-label="Cancel" title="Cancel"><i aria-hidden="true">close</i><span>Cancel</span></button>
+      <button type="submit" form="editForm" class="bar-action" aria-label="Save" title="Save"><i aria-hidden="true">check</i><span>Save</span></button>
     </nav>
   </header>
   <form id="editForm" method="dialog" novalidate>
