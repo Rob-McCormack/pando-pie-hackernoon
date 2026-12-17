@@ -73,8 +73,8 @@ The app remembers the way you came, like Home › Contacts › Ann › Edit, and
 - `app.back()` goes one step: the window shrinks into the spot it grew from, and the one under it shows again. Back from the first window goes home, into the launcher. `app.trail()` lists the windows on the trail, home first.
 - Each step is an entry in the page's history, so the browser's back button, Android's back and the iPhone's swipe step back too, instead of leaving the page.
 - Esc steps back. So does `app.closeWindow` on the top window, so code that closes a window, like Delete, lands where you came from.
-- The back button is a pill at the top left, above the title: a Lucide chevron-left and the name of where it goes, like "‹ Contacts", or "‹ Home" from the first window. Give a window's back button `data-close` and a `[data-back-to]` inside it, and the kit fills in the name from the title of the window underneath (its `aria-labelledby`, or `data-title`).
-- New and Edit are the exception: a BeerCSS full-screen dialog (`dialog.max`) with a top bar instead of the pill. A back arrow on the left works as Cancel, the title is in the middle ("New contact", "Edit Ann"), and Save is on the right, so the phone's keyboard never covers it. The arrow is still a `data-close` button with a `[data-back-to]` inside, so it asks before throwing away changes like any other way back.
+- The back button is a BeerCSS round icon button (`<i aria-hidden="true">arrow_back</i>`, not a `<span>`) at the left of the top bar. A `<span>` with no class inside a round button is hidden by BeerCSS. Give it `data-close` and a `[data-back-to]` inside it, and the kit fills in the name from the title of the window underneath (its `aria-labelledby`, or `data-title`).
+- New and Edit use the same top bar, and also have Cancel and Save on the right, so the phone's keyboard never covers them. Back and Cancel both step back, and both ask before throwing away changes.
 - `leave` is a function that can hold Back: return `true` to go, or a promise of the answer. The example's Edit window uses it to ask with `app.confirm` before throwing away unsaved changes, whichever way you go back, and also before ⌘K, Ctrl+K or the command list closes it, or code shows a window that is under it. A `save` from code never moves the windows, so it can't throw away what a person is typing.
 
 ## The rules (keep these)
@@ -86,7 +86,7 @@ The app remembers the way you came, like Home › Contacts › Ann › Edit, and
 - With the pie open, a letter picks the slice whose name starts with it. When two share a letter, both flash and the first runs.
 - Enter picks the highlighted slice, or the middle when none is. Esc, or a tap well outside the pie, closes it or cancels.
 - Anything that destroys data asks first with `app.confirm`: the action on the right, Cancel on the left and in the middle, so a slip never destroys anything.
-- Each command opens a window that covers the whole screen, so home never shows behind it. On a computer its content sits in a centred column. A window that leads somewhere (Contacts, Search, a contact) has a back pill at the top left, with a chevron and the name of where it goes, that goes back one step. A window where you type and save (New, Edit) has a top bar instead: back arrow, title, Save. A window that only sits on top (Help, About, the command list) has an X at the top right.
+- Each command opens a window that covers the whole screen, so home never shows behind it. On a computer its content sits in a centred column. Every address-book window is a BeerCSS full-page dialog with a back arrow at the left of the top bar. New and Edit also have Cancel and Save on the right. The command list has an X.
 - Windows grow from the slice that opened them: a circle spreads from that slice (from the middle of the pie for the command list, or from the tap or the launcher otherwise) until it fills the screen, in about half a second. Back shrinks the window into the spot it grew from, over the window you came from. Back to the home screen shrinks it into the launcher. With "reduce motion" turned on, windows just fade.
 - To make windows open or close faster or slower, change `--pp-window-speed` at the top of the PandoPieApp styles: the first time is opening, the second is closing (now `450ms 350ms`).
 - The confirm pie is the one exception: it pops up small over the window it asks about, because it is a quick question, not a new place.
@@ -335,21 +335,19 @@ dialog.sheet[open] { display: flex; flex-direction: column; gap: 14px; }
 .sheet form { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
 .buttons { flex: none; display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
 
-/* A list of contacts (Contacts and Search) */
-.rows { flex: 1 1 auto; min-height: 60px; overflow-y: auto; overscroll-behavior: contain; list-style: none; margin: 0 -6px; padding: 0 6px; display: flex; flex-direction: column; gap: 2px; }
-button.row { box-sizing: border-box; width: 100%; block-size: auto; min-block-size: 56px; min-height: 56px; justify-content: flex-start; gap: 10px; padding: 8px 10px; border: 0; border-radius: 12px; background: transparent; background-color: transparent; color: var(--text); text-align: left; font: inherit; font-weight: 400; }
-button.row:hover { background-color: var(--surface-container); }
+/* A list of contacts. BeerCSS draws the rows; these keep the name, the detail and the arrow in place. */
+.list > li:has(> button.row) { padding: 0; }
+.list > li > button.row { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 1rem; inline-size: 100%; min-block-size: 3.5rem; padding: .5rem 1rem; border-radius: 0; background: transparent; color: var(--on-surface); font: inherit; text-align: start; cursor: pointer; }
+.list > li > button.row:hover { background: var(--active); }
 .row-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.row-name { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.row-sub { font-size: .84rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.row mark { background: var(--accent-soft); color: inherit; border-radius: 3px; }
-.row .go { width: 16px; height: 16px; color: var(--muted); transform: rotate(-90deg); }
-.empty { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 26px 10px; color: var(--muted); font-size: .9rem; text-align: center; }
-.count { flex: none; margin: 0; font-size: .8rem; text-align: center; }
-.find { flex: none; display: flex; align-items: center; gap: 8px; margin: 0; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--muted); }
-.find:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-.find svg { width: 18px; height: 18px; flex: none; }
-.find input { height: 44px; padding: 0; border: 0; background: transparent; box-shadow: none; }
+.row-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row-sub { font-size: .8rem; color: var(--on-surface-variant); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row mark { background: var(--primary-container); color: var(--on-primary-container); border-radius: .25rem; }
+.row svg { width: 18px; height: 18px; color: var(--on-surface-variant); }
+.list > li.empty { white-space: normal; justify-content: center; text-align: center; color: var(--on-surface-variant); cursor: default; gap: .5rem; }
+.count { flex: none; margin: 0; font-size: .8rem; text-align: center; color: var(--on-surface-variant); }
+/* Search sits in a BeerCSS field. The icon is a span, which BeerCSS does not place itself. */
+.list > li > button.row > i { color: var(--on-surface-variant); }
 
 /* One contact */
 .facts { display: grid; grid-template-columns: 5.5rem 1fr; gap: 10px 14px; margin: 4px 0; overflow-y: auto; }
@@ -363,10 +361,10 @@ button.row:hover { background-color: var(--surface-container); }
 .error { margin: 0; padding: 8px 10px; border-radius: 9px; background: var(--amber-bg); color: var(--amber); font-size: .88rem; }
 
 /* Help and About */
-.doc-body { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
-.doc-body h3 { margin: 0 0 4px; font-size: .78rem; font-weight: 650; letter-spacing: .03em; text-transform: uppercase; color: var(--muted); }
-.doc-body p { margin: 0; color: var(--muted); font-size: .92rem; }
-.doc-body a { color: var(--accent); }
+.doc-body { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1.25rem; }
+.doc-body h3 { margin: 0 0 .25rem; font-size: 1rem; font-weight: 500; color: var(--on-surface); }
+.doc-body p { margin: 0; color: var(--on-surface-variant); }
+.doc-body a { color: var(--primary); }
 .about-head { display: flex; align-items: center; gap: 12px; }
 .about-head .logo { width: 48px; height: 48px; }
 .about-head strong { display: block; font-size: 1.05rem; }
@@ -397,18 +395,26 @@ button.pp-cmds-option[aria-selected=true] { background-color: var(--accent-soft)
 /* Outlined fields zero the top padding, so a floated label lands on the text. */
 .field.label.border > input, .field.label.border > textarea { padding-block: 1.25rem .4rem !important; }
 
-/* New and Edit are a BeerCSS full-page dialog (class max). A top bar holds the back arrow (Cancel), the title and Save,
-   so Save stays in reach above a phone's keyboard. The form below it scrolls. */
+/* Every address-book window is a BeerCSS full-page dialog. On a wide screen the column stays about the width of a form. */
 dialog.max { display: flex; flex-direction: column; overflow: hidden; }
-/* BeerCSS hides a closed dialog with visibility, so it can slide. Say so here too: if BeerCSS doesn't load, a closed New or Edit stays hidden. */
 dialog.max:not([open]) { visibility: hidden; pointer-events: none; }
-dialog.max > header, dialog.max > form { margin-block-start: 0 !important; }
+dialog.max > header, dialog.max > form, dialog.max > .page-body, dialog.max > .doc-body { margin-block-start: 0 !important; }
 dialog.max > header { flex: none; }
 dialog.max > header > nav { flex-wrap: nowrap; }
-dialog.max > form { flex: 1 1 auto; min-block-size: 0; overflow: auto; }
+dialog.max > form, dialog.max > .page-body, dialog.max > .doc-body { flex: 1 1 auto; min-block-size: 0; overflow: auto; }
 dialog.max .fields { overflow: visible; flex: none; margin: 0; padding: 12px 0 8px; }
 dialog.max header h5 { margin: 0; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 dialog.max header button { flex: none; }
+/* BeerCSS paints a round button's icon with the button colour. A transparent button inherits, so set the glyph itself. */
+dialog.max header button.circle > i { color: var(--on-surface); }
+/* On a wide screen the words stay in a form-width column. The window itself still fills the screen, so a click in the empty side is not a click on the dialog. */
+@media (min-width: 720px) {
+  dialog.max > header > nav,
+  dialog.max .fields,
+  dialog.max > .page-body > * { inline-size: min(42rem, 100%); margin-inline: auto; }
+  dialog.max > .page-body > .list { margin-inline: auto !important; }
+  dialog.max > .doc-body { padding-inline: max(0px, calc((100% - 42rem) / 2)); box-sizing: border-box; }
+}
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 </style>
 </head>
@@ -425,37 +431,63 @@ dialog.max header button { flex: none; }
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <!-- All contacts -->
-<dialog id="listDlg" class="sheet" aria-labelledby="listTitle">
-  <nav class="sheet-nav"><button type="button" class="sheet-back" data-close aria-label="Back"><span data-icon="chevron-left"></span><span data-back-to>Home</span></button></nav><div class="sheet-head"><h2 id="listTitle">Contacts</h2></div>
-  <ul id="listRows" class="rows" aria-labelledby="listTitle"></ul>
-  <p id="listCount" class="count muted"></p>
+<dialog id="listDlg" class="max" aria-labelledby="listTitle">
+  <header>
+    <nav>
+      <button type="button" class="circle transparent" data-close aria-label="Back"><i aria-hidden="true">arrow_back</i><span data-back-to class="sr">Home</span></button>
+      <h5 id="listTitle" class="max">Contacts</h5>
+    </nav>
+  </header>
+  <div class="page-body">
+    <ul id="listRows" class="list border" aria-labelledby="listTitle"></ul>
+    <p id="listCount" class="count"></p>
+  </div>
 </dialog>
 
 <!-- Search -->
-<dialog id="searchDlg" class="sheet" aria-labelledby="searchTitle">
-  <nav class="sheet-nav"><button type="button" class="sheet-back" data-close aria-label="Back"><span data-icon="chevron-left"></span><span data-back-to>Home</span></button></nav><div class="sheet-head"><h2 id="searchTitle">Search</h2></div>
-  <label class="find"><span data-icon="search"></span><input id="findInput" type="search" placeholder="Name, company, phone, email…" aria-label="Search contacts" autocomplete="off" spellcheck="false" enterkeyhint="search"></label>
-  <ul id="findRows" class="rows" aria-label="Matching contacts"></ul>
-  <p id="findCount" class="count muted" aria-live="polite"></p>
+<dialog id="searchDlg" class="max" aria-labelledby="searchTitle">
+  <header>
+    <nav>
+      <button type="button" class="circle transparent" data-close aria-label="Back"><i aria-hidden="true">arrow_back</i><span data-back-to class="sr">Home</span></button>
+      <h5 id="searchTitle" class="max">Search</h5>
+    </nav>
+  </header>
+  <div class="page-body">
+    <div class="field border round prefix">
+      <i aria-hidden="true">search</i>
+      <input id="findInput" type="search" placeholder="Name, company, phone, email…" aria-label="Search contacts" autocomplete="off" spellcheck="false" enterkeyhint="search">
+    </div>
+    <ul id="findRows" class="list border" aria-label="Matching contacts"></ul>
+    <p id="findCount" class="count" aria-live="polite"></p>
+  </div>
 </dialog>
 
 <!-- One contact -->
-<dialog id="viewDlg" class="sheet" aria-labelledby="viewName">
-  <nav class="sheet-nav"><button type="button" class="sheet-back" data-close aria-label="Back"><span data-icon="chevron-left"></span><span data-back-to>Home</span></button></nav><div class="sheet-head"><div><h2 id="viewName"></h2><p id="viewCompany" class="muted"></p></div></div>
-  <dl id="viewFacts" class="facts"></dl>
-    <div class="buttons">
-      <button type="button" id="viewEdit" class="border"><span data-icon="pencil"></span><span>Edit</span></button>
-      <button type="button" id="viewDelete" class="border error-text"><span data-icon="trash-2"></span><span>Delete</span></button>
-    </div>
+<dialog id="viewDlg" class="max" aria-labelledby="viewName">
+  <header>
+    <nav>
+      <button type="button" class="circle transparent" data-close aria-label="Back"><i aria-hidden="true">arrow_back</i><span data-back-to class="sr">Home</span></button>
+      <h5 id="viewName" class="max"></h5>
+    </nav>
+  </header>
+  <div class="page-body">
+    <p id="viewCompany" class="muted"></p>
+    <dl id="viewFacts" class="facts"></dl>
+    <nav class="right-align">
+      <button type="button" id="viewEdit" class="border"><i aria-hidden="true">edit</i><span>Edit</span></button>
+      <button type="button" id="viewDelete" class="border error-text"><i aria-hidden="true">delete</i><span>Delete</span></button>
+    </nav>
+  </div>
 </dialog>
 
 <!-- New or Edit: a BeerCSS full-page dialog. Top bar: back (Cancel), title, Save. -->
 <dialog id="editDlg" class="max" aria-labelledby="editTitle">
   <header>
     <nav>
-      <button type="button" class="transparent circle" data-close aria-label="Back"><span data-icon="arrow-left"></span><span data-back-to class="sr">Home</span></button>
+      <button type="button" class="circle transparent" data-close aria-label="Back"><i aria-hidden="true">arrow_back</i><span data-back-to class="sr">Home</span></button>
       <h5 id="editTitle" class="max">New contact</h5>
-      <button type="submit" form="editForm"><span data-icon="check"></span><span>Save</span></button>
+      <button type="button" class="border" data-close>Cancel</button>
+      <button type="submit" form="editForm"><i aria-hidden="true">check</i><span>Save</span></button>
     </nav>
   </header>
   <form id="editForm" method="dialog" novalidate>
@@ -473,8 +505,13 @@ dialog.max header button { flex: none; }
   </form>
 </dialog>
 
-<dialog id="helpDlg" class="sheet" aria-labelledby="helpTitle">
-  <div class="sheet-head"><h2 id="helpTitle">Help</h2><button type="button" class="sheet-x" data-close aria-label="Close"><span data-icon="x"></span></button></div>
+<dialog id="helpDlg" class="max" aria-labelledby="helpTitle">
+  <header>
+    <nav>
+      <button type="button" class="circle transparent" data-close aria-label="Back"><i aria-hidden="true">arrow_back</i><span data-back-to class="sr">Home</span></button>
+      <h5 id="helpTitle" class="max">Help</h5>
+    </nav>
+  </header>
   <div class="doc-body">
     <div><h3>The pie</h3><p>Tap anywhere and the pie opens where you tapped. Tap a command, or hold and flick toward one without lifting. Each command opens its own screen. The arrow at the top left goes back one step, and so do your browser's back button and your phone's back gesture. Tap outside the pie or press <kbd>Esc</kbd> to close it.</p></div>
     <div><h3>Where things are</h3><p>Up is Contacts. Clockwise from there: New, Search, Appearance at the bottom, Help, and About.</p></div>
@@ -484,8 +521,13 @@ dialog.max header button { flex: none; }
   </div>
 </dialog>
 
-<dialog id="aboutDlg" class="sheet" aria-labelledby="aboutTitle">
-  <div class="sheet-head"><h2 id="aboutTitle">About</h2><button type="button" class="sheet-x" data-close aria-label="Close"><span data-icon="x"></span></button></div>
+<dialog id="aboutDlg" class="max" aria-labelledby="aboutTitle">
+  <header>
+    <nav>
+      <button type="button" class="circle transparent" data-close aria-label="Back"><i aria-hidden="true">arrow_back</i><span data-back-to class="sr">Home</span></button>
+      <h5 id="aboutTitle" class="max">About</h5>
+    </nav>
+  </header>
   <div class="doc-body">
     <div class="about-head"><span class="logo" aria-hidden="true"></span><div><strong>Contacts</strong><span class="muted" id="aboutVersion"></span></div></div>
     <p>A small address book run from one PandoPie pie menu. It is a template: one file to read, copy and change.</p>
@@ -1493,6 +1535,7 @@ const ICONS = {
   "trash-2": "<path d=\"M3 6h18\" /><path d=\"M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6\" /><path d=\"M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2\" /><line x1=\"10\" x2=\"10\" y1=\"11\" y2=\"17\" /><line x1=\"14\" x2=\"14\" y1=\"11\" y2=\"17\" />",
   "check": "<path d=\"M20 6 9 17l-5-5\" />",
   "chevron-down": "<path d=\"m6 9 6 6 6-6\" />",
+  "chevron-right": "<path d=\"m9 18 6-6-6-6\" />",
   "x": "<path d=\"M18 6 6 18\" /><path d=\"m6 6 12 12\" />",
   "arrow-left": "<path d=\"m12 19-7-7 7-7\" /><path d=\"M19 12H5\" />",
   "chevron-left": "<path d=\"m15 18-6-6 6-6\" />",
@@ -1605,7 +1648,7 @@ function rowsHtml(list, words) {
   };
   return list.map(c => {
     const sub = [c.company, c.phone || c.email].filter(Boolean).join(" · ");
-    return `<li><button type="button" class="row" data-id="${esc(c.id)}"><span class="row-copy"><span class="row-name">${mark(nameOf(c))}</span>${sub ? `<span class="row-sub">${mark(sub)}</span>` : ""}</span>${icon("chevron-down", "go")}</button></li>`;
+    return `<li><button type="button" class="row" data-id="${esc(c.id)}"><span class="row-copy max"><span class="row-name">${mark(nameOf(c))}</span>${sub ? `<span class="row-sub">${mark(sub)}</span>` : ""}</span><i aria-hidden="true">chevron_right</i></button></li>`;
   }).join("");
 }
 // Tapping a row runs the "open" command, like every other action.
