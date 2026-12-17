@@ -65,6 +65,7 @@ Every action is a command, so people, scripts, tests and AI agents all go throug
   - `app.run("find", { text })` returns matching contacts (all of them with no text), and `app.run("get", { id })` one contact.
   - `app.run("save", { first, last, company, phone, email, notes })` adds a contact; with an `id` it changes only the fields given. It returns `{ ok, id, added, contact }`, or `{ ok: false, field, error }`.
   - `app.run("open" | "edit" | "delete", { id })` act on one contact, or the one on screen when no id is given. `await app.run("delete", { id })` is `true` once it's deleted and `false` if the person cancelled.
+  - `app.run("reset")` replaces every contact with the sample contacts. Like delete it asks the person first with the confirm pie and is marked destructive in `app.tools()`; it resolves `true` once done and `false` if they cancelled, and offers Undo for a few seconds. The samples are added by themselves only into an empty address book on the first visit.
 - A bare id string works in place of `{ id }`. A new question cancels one that is still open, and that one's promise settles with `false`.
 - An AI agent driving the page: call `app.tools()` (or `app.commands()`) first to see what exists and what each command takes, then use `app.run`. Don't click, type into the windows or answer the confirm pie yourself. When a command asks, tell the person and wait for the promise.
 
@@ -532,9 +533,10 @@ dialog.max > header > nav { min-inline-size: 0; }
   </header>
   <div class="doc-body">
     <div><h3>The pie</h3><p>Tap anywhere and the pie opens where you tapped. Tap a command, or hold and flick toward one without lifting. Each command opens its own screen. The arrow at the top left goes back one step, and so do your browser's back button and your phone's back gesture. Tap outside the pie or press <kbd>Esc</kbd> to close it.</p></div>
-    <div><h3>Where things are</h3><p>Up is Contacts. Clockwise from there: New, Search, Appearance at the bottom, Help, and About.</p></div>
+    <div><h3>Where things are</h3><p>Up is Contacts. Clockwise from there: New, Search, Appearance near the bottom, Help, About, and Reset samples.</p></div>
     <div><h3>The middle</h3><p>On the first ring the middle opens a list of every command: type a few letters to find one. On an inner ring it goes back.</p></div>
     <div><h3>Deleting</h3><p>A small pie asks first: Delete to the right, Cancel to the left and in the middle, so a slip never deletes anything. You can still undo it for a few seconds.</p></div>
+    <div><h3>The sample contacts</h3><p>The first time you open the page it adds a few made-up contacts to try things on. Reset samples, the last slice, puts them back: it asks first, then replaces every contact here with the samples. You can undo it for a few seconds.</p></div>
     <div><h3>Keys</h3><p><kbd>Space</kbd> or <span class="kbd-mac"><kbd>⌘K</kbd></span><span class="kbd-other"><kbd>Ctrl+K</kbd></span> opens the pie; press <span class="kbd-mac"><kbd>⌘K</kbd></span><span class="kbd-other"><kbd>Ctrl+K</kbd></span> again for the command list. With the pie open, a letter runs the slice that starts with it, and when two share a letter the first runs, so <kbd>A</kbd> is Appearance. Arrows pick a direction and <kbd>Enter</kbd> chooses. With the pie closed, <kbd>N</kbd> adds a contact, <kbd>/</kbd> searches and <kbd>L</kbd> lists them.</p></div>
   </div>
 </dialog>
@@ -1626,6 +1628,7 @@ const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&a
 
 // ---- Icons: name -> the inside of a 24x24 SVG, from Lucide (ISC licence). Add the ones your commands use. ----
 const ICONS = {
+  "rotate-ccw": "<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\" /><path d=\"M3 3v5h5\" />",
   "list": "<path d=\"M3 12h.01\" /><path d=\"M3 18h.01\" /><path d=\"M3 6h.01\" /><path d=\"M8 12h13\" /><path d=\"M8 18h13\" /><path d=\"M8 6h13\" />",
   "plus": "<path d=\"M5 12h14\" /><path d=\"M12 5v14\" />",
   "search": "<circle cx=\"11\" cy=\"11\" r=\"8\" /><path d=\"m21 21-4.3-4.3\" />",
@@ -1866,6 +1869,37 @@ function askDelete(id) {
   });
 }
 
+// Reset samples asks first too, then deletes every contact and puts the sample contacts back, and shows the list.
+// Undo puts back the contacts that were there. The samples are added by themselves only into an empty
+// address book on the first visit, so this is how a browser that already has contacts gets the samples again.
+async function addSamples() {
+  for (const [i, s] of SAMPLES.entries()) await save(Object.assign({ id: "sample-" + (i + 1) }, s));
+  try { await store.setMeta("seeded", true); } catch (e) {}
+}
+async function replaceAll(list) {
+  for (const c of contacts.slice()) await remove(c.id);
+  for (const c of list) await save(copy(c));
+}
+function askReset() {
+  const n = contacts.length;
+  return app.confirm({
+    question: "Reset to the sample contacts?",
+    detail: `This replaces ${n === 1 ? "the 1 contact" : `all ${n} contacts`} here with the ${SAMPLES.length} samples. You can undo it for a few seconds afterwards.`,
+    yes: { label: "Reset", icon: "rotate-ccw", danger: true, run: async () => {
+      const before = contacts.map(copy);
+      for (const c of contacts.slice()) await remove(c.id);
+      await addSamples();
+      if ($("#viewDlg").open) app.closeWindow($("#viewDlg"));
+      openList();
+      toast("Reset", `The ${SAMPLES.length} sample contacts are back.`, async () => {
+        await replaceAll(before);
+        if ($("#listDlg").open) drawList();
+        toast("Back again", "Your contacts are as they were.");
+      });
+    } },
+  });
+}
+
 // ---- New and Edit: the window fills the form; Save runs the "save" command ----
 const form = $("#editForm");
 let editing = null;
@@ -1911,7 +1945,7 @@ form.addEventListener("submit", async e => {
 // a result (or a promise of one), so code can tell what happened. `description` and `input` (a JSON Schema
 // object) say what each command does and takes, for people and for agents reading app.commands() or app.tools();
 // app.run checks args against `input` before running. Clockwise from the top: Contacts, New, Search,
-// Appearance (at the bottom), Help, About.
+// Appearance (near the bottom), Help, About, Reset samples.
 const idOf = a => typeof a === "string" ? a : a && a.id;
 const str = description => ({ type: "string", description });
 const ID = str("The contact's id, as find, get and save return it");
@@ -1929,6 +1963,8 @@ const commands = {
     input: input({ text: str("Words to look for") }), run: (it, path, a) => openSearch(a && a.text) },
   help: { label: "Help", icon: "circle-help", description: "Show the Help window.", run: () => !!show("#helpDlg") },
   about: { label: "About", icon: "info", description: "Show the About window.", run: () => !!show("#aboutDlg") },
+  reset: { label: "Reset samples", icon: "rotate-ccw", asks: true, description: `Delete every contact and put back the sample contacts (${SAMPLES.length} of them), then show the list. A person is asked first; resolves true once it's done, false if they cancel. Undo is offered for a few seconds.`,
+    input: input({}), run: () => askReset() },
   // Not in the menu: they act on one contact, the one on screen unless an id is given.
   open: { label: "Open contact", icon: "list", description: "Show one contact. Returns false when there's no contact with that id.",
     input: input({ id: ID }, ["id"]), run: (it, path, a) => openContact(idOf(a)) },
@@ -1951,7 +1987,7 @@ for (const [k, label, hex] of ACCENTS) commands["accent-" + k] = { label, swatch
 const menu = [
   "list", "new", "search",
   { label: "Appearance", icon: "palette", children: [...LOOKS.map(l => "look-" + l[0]), { label: "Accent", icon: "droplet", children: ACCENTS.map(a => "accent-" + a[0]) }] },
-  "help", "about",
+  "help", "about", "reset",
 ];
 const app = PandoPieApp({
   home: "#home", launcher, label: "Contacts", commands, menu, icons: ICONS,
@@ -1986,8 +2022,7 @@ $("#aboutVersion").textContent = "PandoPie v" + app.version;
   let seeded = false;
   try { seeded = !!await store.getMeta("seeded"); } catch (e) {}
   if (!contacts.length && !seeded) {
-    for (const [i, s] of SAMPLES.entries()) await save(Object.assign({ id: "sample-" + (i + 1) }, s));
-    try { await store.setMeta("seeded", true); } catch (e) {}
+    await addSamples();
   }
   if (mode !== "indexeddb") {
     $("#aboutStore").textContent = "This browser, or the page this is shown inside, didn't let the page use IndexedDB, so your contacts are held in memory and last until you close the page. Opened on its own, the page keeps them in IndexedDB. Nothing is sent anywhere.";

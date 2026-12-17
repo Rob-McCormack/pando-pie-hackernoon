@@ -48,7 +48,7 @@ By this model, each pick is about 45% faster with 60% less thumb travel than a b
 
 The live demo is a small address book run from one pie: https://rob-mccormack.github.io/pando-pie-hackernoon/
 
-- Where things are: Contacts at the top, then New, Search, Appearance, Help and About, clockwise.
+- Where things are: Contacts at the top, then New, Search, Appearance, Help, About and Reset samples, clockwise.
 - The middle of the first ring opens a list of every command, which you can search by typing.
 - Windows grow out of the slice you picked and shrink back into the leaf.
 - Delete asks first with a small pie: Delete on the right, Cancel on the left and in the middle.
