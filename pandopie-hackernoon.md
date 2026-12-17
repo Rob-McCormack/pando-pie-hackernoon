@@ -1,15 +1,8 @@
-# PandoPie: article outline for HackerNoon
+# A Menu for Your Thumb and AI
+
+*An open-source circular menu for web apps. Tap anywhere and flick with your thumb, or let an AI agent call the same commands in code.*
 
 > **Draft outline for review.** Not the article yet. Screenshots are placeholders; put the pictures in an `images/` folder and change the paths.
-
-## Title ideas
-
-- PandoPie: A Pie Menu for the Web in One HTML File
-- Tap It, Flick It: Bringing Pie Menus Back to the Web
-- Why I Built a Pie Menu, and Why Your Hand Learns It Faster Than a List
-- One File, No Build Step: A Touch-First Pie Menu for Any Web App
-
-**Subtitle idea:** An open-source radial menu that works with touch, mouse, pen and keyboard, and that you (or your AI agent) can copy from a single file.
 
 ## 1. The hook
 
