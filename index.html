@@ -1,0 +1,1824 @@
+<!doctype html>
+<!--
+# PandoPie template: notes for AI agents
+
+This one file is a small address book run from a PandoPie pie menu. Use it to start a new app, or to add PandoPie to an app you already have. It is the source: edit it by hand. There is no build step and no other file.
+
+## What PandoPie is
+
+A round pie menu for the web. Tap anywhere and the pie opens where you tapped. Tap a slice, or hold and flick toward it without lifting. A slice can open an inner ring. It works with touch, mouse, pen and keyboard, with no dependencies.
+
+## The sections of this file
+
+Each section starts and ends with a comment line that names it. Search for the names.
+
+| Section | What to do with it |
+| --- | --- |
+| `PandoPie: copy as-is` | The pie and the rules below. Two `<style>` blocks and two `<script>` blocks. Copy them into your app unchanged. |
+| `Your app: replace this` | The example address book: its styles, markup, data and commands. Replace it with your own app. |
+| `Your app: logo` | The leaf picture, at the very end. Swap in your own logo. |
+
+The PandoPie scripts must load before your app's script.
+
+## Plugging in commands
+
+The menu is data. Write each command once, then say where it sits:
+
+```js
+const commands = {
+  add:    { label: "New",    icon: "plus",   run: () => openEdit() },
+  search: { label: "Search", icon: "search", run: openSearch },
+  dark:   { label: "Dark",   icon: "moon",   checked: () => isDark(), run: setDark },
+};
+const menu = ["add", "search", { label: "Appearance", icon: "palette", children: ["dark"] }];
+const app = PandoPieApp({
+  home: "#home", launcher: "#launcher", label: "My app",
+  commands, menu, icons: ICONS,
+  keys: { n: () => app.run("add") },   // single keys on the home screen
+});
+```
+
+- A menu entry is a command id, or a group `{ label, icon, children }` that opens an inner ring. `children` may be a function, called each time the ring opens.
+- Command fields: `label`, `icon` (a name in `icons`, or SVG markup), `run(item, path, args)`, `checked`, `disabled`, `swatch` (a CSS colour), and for code `args` (a note on what to pass) and `asks` (it asks a person first). `label`, `icon`, `checked`, `disabled` and `swatch` may be functions, read each time a ring opens.
+- The same commands fill the command list, so every one can also be found by name.
+- `app.confirm({ question, detail, yes: { label, icon, danger: true, run }, cancel })` asks first, with a small pie, and returns a promise of the answer. It shows above everything, open windows included.
+- `app.pie` is the PandoPie itself. `app.openPie()` and `app.openCommands()` open the pie and the command list.
+- Open your app's windows (full-screen `<dialog>` elements) with `app.show(dialog, { enter, replace, leave })`, and step back with `app.back()`. See "Windows and Back" below. `app.openWindow(dialog, done)` and `app.closeWindow(dialog)` open and close a window that is not on the trail, with the same transition.
+
+## Running commands from code
+
+Every action is a command, so people, scripts, tests and AI agents all go through one door: `app.run(id, args)`. The pie, the command list, keys, buttons and list rows run commands that way too, so there is one way to do each thing and no clicking is needed.
+
+- `app.commands()` lists every command, in the menu or not: `{ id, label, path, inMenu, disabled, checked, args, asks }`. `args` says what to pass; `asks: true` means a person is asked first.
+- `app.run(id, args)` runs one as a slice would. Pass one object, like `{ id }`; it reaches the command as `run(item, path, args)`. It returns what `run` returns, or `false` for a greyed-out command, and throws for an unknown id.
+- Make each `run` return a result, or a promise of one, so the caller can tell what happened: `true`/`false`, the data asked for, or `{ ok: false, error }`.
+- A command can stay out of the menu and still be run from code. Keep reading and saving data in commands that open nothing, so an agent never has to fill in a form.
+- `app.confirm(...)` returns a promise: `true` once the action has run, `false` for Cancel. Commands that destroy data still ask with it, even from code, and only a person can answer; the caller waits for the answer.
+- The example puts `app` on `window`. Its commands for code:
+  - `app.run("back")` steps back one window, like the back arrow.
+  - `app.run("find", { text })` returns matching contacts (all of them with no text), and `app.run("get", { id })` one contact.
+  - `app.run("save", { first, last, company, phone, email, notes })` adds a contact; with an `id` it changes only the fields given. It returns `{ ok, id, added, contact }`, or `{ ok: false, field, error }`.
+  - `app.run("open" | "edit" | "delete", { id })` act on one contact, or the one on screen when no id is given. `await app.run("delete", { id })` is `true` once it's deleted and `false` if the person cancelled.
+- A bare id string works in place of `{ id }`. A new question cancels one that is still open, and that one's promise settles with `false`.
+- An AI agent driving the page: call `app.commands()` first to see what exists and what each command takes, then use `app.run`. Don't click, type into the windows or answer the confirm pie yourself. When a command asks, tell the person and wait for the promise.
+
+## Windows and Back
+
+The app remembers the way you came, like Home › Contacts › Ann › Edit, and Back retraces it one step at a time.
+
+- `app.show(dialog, { enter, replace, leave })` opens a window over the one showing and adds it to the trail. With no window showing it starts a fresh trail, so anything picked from the pie, the command list or a home-screen key starts one.
+- `enter` is a function that redraws the window when Back brings it into view again, so a list shows what changed while you were deeper in.
+- `replace: true` swaps the top window for this one, so Back skips it. The example uses it after saving a new contact, so Back from the new contact doesn't go to the empty form.
+- Showing a window that is already on the trail steps back to it. The example saves an edit this way and lands on the contact, which shows the change.
+- `app.back()` goes one step: the window shrinks into the spot it grew from, and the one under it shows again. Back from the first window goes home, into the launcher. `app.trail()` lists the windows on the trail, home first.
+- Each step is an entry in the page's history, so the browser's back button, Android's back and the iPhone's swipe step back too, instead of leaving the page.
+- Esc steps back. So does `app.closeWindow` on the top window, so code that closes a window, like Delete, lands where you came from.
+- The back button is a pill at the top left, above the title: a Lucide chevron-left and the name of where it goes, like "‹ Contacts", or "‹ Home" from the first window. Give a window's back button `data-close` and a `[data-back-to]` inside it, and the kit fills in the name from the title of the window underneath (its `aria-labelledby`, or `data-title`).
+- New and Edit are the exception: a BeerCSS full-screen dialog (`dialog.max`) with a top bar instead of the pill. A back arrow on the left works as Cancel, the title is in the middle ("New contact", "Edit Ann"), and Save is on the right, so the phone's keyboard never covers it. The arrow is still a `data-close` button with a `[data-back-to]` inside, so it asks before throwing away changes like any other way back.
+- `leave` is a function that can hold Back: return `true` to go, or a promise of the answer. The example's Edit window uses it to ask with `app.confirm` before throwing away unsaved changes, whichever way you go back, and also before ⌘K, Ctrl+K or the command list closes it, or code shows a window that is under it. A `save` from code never moves the windows, so it can't throw away what a person is typing.
+
+## The rules (keep these)
+
+- Slice places are fixed. The first slice is at the top and the rest follow clockwise, evenly spaced. Don't move or hide slices while the app runs, so a flick can be learned: grey one out with `disabled`. Six to eight slices on the first ring works best.
+- A tap anywhere on the home screen opens the pie where it landed. The press that opens a pie never picks a slice.
+- On the first ring, the middle shows the command symbol and opens the command list. On an inner ring, the middle shows a back arrow.
+- ⌘K or Ctrl+K opens the pie, and a second press opens the command list. Space opens the pie on the home screen when nobody is typing.
+- With the pie open, a letter picks the slice whose name starts with it. When two share a letter, both flash and the first runs.
+- Enter picks the highlighted slice, or the middle when none is. Esc, or a tap well outside the pie, closes it or cancels.
+- Anything that destroys data asks first with `app.confirm`: the action on the right, Cancel on the left and in the middle, so a slip never destroys anything.
+- Each command opens a window that covers the whole screen, so home never shows behind it. On a computer its content sits in a centred column. A window that leads somewhere (Contacts, Search, a contact) has a back pill at the top left, with a chevron and the name of where it goes, that goes back one step. A window where you type and save (New, Edit) has a top bar instead: back arrow, title, Save. A window that only sits on top (Help, About, the command list) has an X at the top right.
+- Windows grow from the slice that opened them: a circle spreads from that slice (from the middle of the pie for the command list, or from the tap or the launcher otherwise) until it fills the screen, in about half a second. Back shrinks the window into the spot it grew from, over the window you came from. Back to the home screen shrinks it into the launcher. With "reduce motion" turned on, windows just fade.
+- To make windows open or close faster or slower, change `--pp-window-speed` at the top of the PandoPieApp styles: the first time is opening, the second is closing (now `450ms 350ms`).
+- The confirm pie is the one exception: it pops up small over the window it asks about, because it is a quick question, not a new place.
+
+## Your app
+
+- Home screen: the app's name at the top, the launcher in the middle, and a faint hint at the very bottom ("Tap anywhere or press Space") that always shows.
+- Colours: set the CSS colour variables (bg, surface, subtle, line, text, muted, accent, on-accent, accent-soft, danger) on `:root`. The pie and the command list follow them.
+- Storage: the example keeps contacts in IndexedDB, with a time limit, and falls back to memory where IndexedDB never answers (Claude's artifact viewer is one such place). Give your app its own database name.
+- `PandoPieApp` reaches into the PandoPie class's drawing. If you replace the PandoPie class with a newer one, check the middle of the pie and the confirm pie still work.
+
+Licence: MIT. Icons from Lucide (ISC licence). Source: https://github.com/Rob-McCormack/pando-pie-hackernoon
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f7f6f2">
+<meta name="description" content="Contacts, a PandoPie template: a small address book run from a round pie menu. Your contacts stay in your browser.">
+<title>Contacts · PandoPie template</title>
+<meta name="claude:search" content="Contacts, a PandoPie template: a small address book with six made-up contacts, run from a round pie menu. Tap anywhere to open the pie, then flick or tap to list, add, search, edit or delete contacts, change the look, or open a command list. A small pie asks before deleting. One self-contained HTML file meant for people and AI agents to copy and adapt.">
+
+<!-- ============================== PandoPie: copy as-is (start) ============================== -->
+<style>/* PandoPie: the pie menu's own styles */
+/*!
+ * PandoPie 0.2.0 styles. MIT licence.
+ * Colours come from PandoCSS variables when the page has them (--accent, --surface, --line ...),
+ * and fall back to PandoCSS's light look when it doesn't. Override any --pp-* variable to restyle.
+ */
+.pandopie {
+  --pp-accent: var(--accent, #795909);
+  --pp-on-accent: var(--on-accent, #fff);
+  --pp-accent-soft: var(--accent-soft, #f5e8bd);
+  --pp-surface: var(--surface, #fffefa);
+  --pp-subtle: var(--subtle, #f0eee8);
+  --pp-line: var(--line, #deddd5);
+  --pp-text: var(--text, #252620);
+  --pp-muted: var(--muted, #65675d);
+  --pp-danger: var(--danger, #a23838);
+  --pp-font: var(--font, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+  --pp-shadow: rgb(20 24 28 / .2);
+  --pp-dim: rgb(20 24 28 / .32);
+  position: fixed; inset: 0; z-index: 1000;
+  font: 14px/1.5 var(--pp-font); color: var(--pp-text);
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: default;
+}
+.pandopie[hidden] { display: none; }
+:root[data-theme=dark] .pandopie, :root[data-theme=neutral] .pandopie { --pp-dim: rgb(0 0 0 / .5); --pp-shadow: rgb(0 0 0 / .35); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme]) .pandopie { --pp-dim: rgb(0 0 0 / .5); --pp-shadow: rgb(0 0 0 / .35); } }
+.pp-target { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+
+.pandopie.pp-dim { background: radial-gradient(circle at var(--pp-cx) var(--pp-cy), transparent 0, color-mix(in srgb, var(--pp-dim) 30%, transparent) 140px, var(--pp-dim) 75%); }
+.pp-layer { position: absolute; inset: 0; }
+.pp-links, .pp-trail { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.pp-links line { stroke: var(--pp-accent); stroke-width: 3; stroke-linecap: round; opacity: .6; }
+.pp-trail polyline { fill: none; stroke: var(--pp-accent); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; opacity: .3; }
+.pp-crumb { position: absolute; width: 16px; height: 16px; margin: -8px; border-radius: 50%; background: var(--pp-accent); box-shadow: 0 0 0 3px var(--pp-surface), 0 2px 8px var(--pp-shadow); }
+
+.pp-level { position: absolute; width: 0; height: 0; }
+.pp-disc { position: absolute; border-radius: 50%; background: color-mix(in srgb, var(--pp-surface) 72%, transparent); border: 1px solid var(--pp-line); box-shadow: 0 18px 50px var(--pp-shadow); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.pp-wedge { position: absolute; overflow: visible; pointer-events: none; opacity: 0; transition: opacity .1s; }
+.pp-wedge.pp-show { opacity: 1; }
+.pp-wedge path { fill: var(--pp-accent-soft); stroke: var(--pp-accent); stroke-opacity: .3; stroke-width: 1; }
+
+.pp-item { position: absolute; left: 0; top: 0; box-sizing: border-box; width: var(--pp-I); height: var(--pp-I); margin: calc(var(--pp-I) / -2); border-radius: 50%; display: grid; place-items: center; background: var(--pp-surface); color: var(--pp-text); border: 1px solid var(--pp-line); box-shadow: 0 2px 8px color-mix(in srgb, var(--pp-shadow) 60%, transparent); transform: translate(var(--pp-x), var(--pp-y)); transition: transform .14s cubic-bezier(.23, 1, .32, 1), background-color .12s, color .12s, box-shadow .12s; }
+.pp-item svg { width: calc(var(--pp-I) * .42); height: calc(var(--pp-I) * .42); }
+.pp-item.pp-hot { background: var(--pp-accent); color: var(--pp-on-accent); border-color: transparent; transform: translate(var(--pp-x), var(--pp-y)) scale(1.16); box-shadow: 0 8px 20px var(--pp-shadow); }
+.pp-item.pp-on::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 2px solid var(--pp-accent); }
+.pp-item.pp-back { background: var(--pp-subtle); color: var(--pp-muted); border-style: dashed; }
+.pp-item.pp-back.pp-hot { background: var(--pp-accent); color: var(--pp-on-accent); }
+.pp-item.pp-off { opacity: .45; }
+.pp-item.pp-off.pp-hot { background: var(--pp-subtle); color: var(--pp-muted); transform: translate(var(--pp-x), var(--pp-y)); }
+.pp-initial { font-weight: 700; font-size: calc(var(--pp-I) * .34); }
+.pp-swatch { display: block; width: 54%; height: 54%; border-radius: 50%; background: var(--pp-sw); box-shadow: 0 0 0 2px var(--pp-surface); }
+.pp-dot { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: var(--pp-muted); opacity: .7; transform: translate(var(--pp-dx), var(--pp-dy)); }
+.pp-item.pp-hot .pp-dot { background: var(--pp-accent); opacity: 1; }
+.pp-label { position: absolute; left: 0; top: 0; white-space: nowrap; padding: 1px 8px; border-radius: 8px; font-size: calc(.8rem * var(--pp-k, 1)); font-weight: 600; line-height: 1.5; background: var(--pp-surface); color: var(--pp-muted); border: 1px solid var(--pp-line); pointer-events: none; transition: color .12s, border-color .12s; }
+.pp-label.pp-hot { color: var(--pp-accent); border-color: var(--pp-accent); }
+
+.pp-center { position: absolute; left: 0; top: 0; box-sizing: border-box; width: calc(var(--pp-C) * 2); height: calc(var(--pp-C) * 2); margin: calc(var(--pp-C) * -1); border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; background: var(--pp-surface); border: 1px solid var(--pp-line); box-shadow: 0 4px 14px color-mix(in srgb, var(--pp-shadow) 80%, transparent); color: var(--pp-text); text-align: center; }
+.pp-center-icon { display: grid; place-items: center; color: var(--pp-accent); }
+.pp-center-icon svg { width: calc(var(--pp-C) * .5); height: calc(var(--pp-C) * .5); }
+.pp-center-icon .pp-swatch { width: calc(var(--pp-C) * .6); height: calc(var(--pp-C) * .6); }
+.pp-center-label { max-width: calc(var(--pp-C) * 1.7); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .76rem; font-weight: 650; line-height: 1.2; }
+.pp-center.pp-close .pp-center-icon { color: var(--pp-danger); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .pp-level.pp-anim .pp-item { animation: pp-out .28s cubic-bezier(.23, 1, .32, 1) backwards; animation-delay: var(--pp-d); }
+  .pp-level.pp-anim .pp-disc, .pp-level.pp-anim .pp-center { animation: pp-pop .2s cubic-bezier(.23, 1, .32, 1) backwards; }
+  .pp-level.pp-anim .pp-label { animation: pp-fade .25s .1s backwards; }
+  .pp-item.pp-picked { animation: pp-pick .18s ease-out; }
+}
+@keyframes pp-out { from { transform: translate(0, 0) scale(.3); opacity: 0; } }
+@keyframes pp-pop { from { transform: scale(.55); opacity: 0; } }
+@keyframes pp-fade { from { opacity: 0; } }
+@keyframes pp-pick { 50% { transform: translate(var(--pp-x), var(--pp-y)) scale(1.35); } }
+.pp-logo { display: grid; place-items: center; width: calc(var(--pp-C) * .66); height: calc(var(--pp-C) * .66); }
+.pp-logo img, .pp-logo svg { display: block; width: 100%; height: 100%; object-fit: contain; }
+</style>
+<style>/* PandoPieApp: the command list, the middle of the pie, the confirm pie and shared letters */
+/* How long a window takes to grow open, then to shrink closed. Change it here, or set it again in your app's :root. */
+:root { --pp-window-speed: 450ms 350ms; }
+.pp-kit {
+  --pp-accent: var(--accent, #795909);
+  --pp-on-accent: var(--on-accent, #fff);
+  --pp-accent-soft: var(--accent-soft, #f5e8bd);
+  --pp-surface: var(--surface, #fffefa);
+  --pp-subtle: var(--subtle, #f0eee8);
+  --pp-line: var(--line, #deddd5);
+  --pp-text: var(--text, #252620);
+  --pp-muted: var(--muted, #65675d);
+  --pp-danger: var(--danger, #a23838);
+  --pp-bg: var(--bg, #f7f6f2);
+  --pp-font: var(--font, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+  --pp-column: max(16px, calc((100% - 680px) / 2));   /* side padding that keeps content in a centred column */
+  font: 15px/1.45 var(--pp-font); color: var(--pp-text);
+}
+.pp-kit svg { width: 18px; height: 18px; flex: none; }
+.pp-kit kbd { display: inline-block; min-width: 1.5em; padding: 0 5px; border: 1px solid var(--pp-line); border-bottom-width: 2px; border-radius: 5px; background: var(--pp-surface); font: 600 .75rem/1.6 var(--pp-font); text-align: center; }
+
+/* The command list: the middle of the first ring, or a second ⌘K / Ctrl+K. Like every window, it covers the whole screen. */
+dialog.pp-cmds { box-sizing: border-box; position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: env(safe-area-inset-top) var(--pp-column) env(safe-area-inset-bottom); border: 0; border-radius: 0; background: var(--pp-bg); overflow: hidden; }
+dialog.pp-cmds[open] { display: flex; flex-direction: column; }
+dialog.pp-cmds::backdrop { background: transparent; }   /* the window covers the screen; while it grows, home shows around it */
+.pp-cmds-head { display: flex; align-items: center; gap: 6px; padding: 12px 0 8px 4px; border-bottom: 1px solid var(--pp-line); }
+.pp-cmds-search { flex: 1; display: flex; align-items: center; gap: 10px; margin: 0; color: var(--pp-muted); }
+.pp-cmds-search input { flex: 1; min-width: 0; height: 40px; margin: 0; padding: 0; border: 0; background: transparent; color: var(--pp-text); font: inherit; font-size: 1.02rem; outline: 0; box-shadow: none; }
+.pp-cmds-x { flex: none; width: 40px; height: 40px; min-height: 40px; margin: 0; padding: 0; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: var(--pp-muted); cursor: pointer; }
+.pp-cmds-x:hover { background: var(--pp-subtle); color: var(--pp-text); }
+.pp-cmds-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -6px; padding: 6px; }
+.pp-cmds-group { padding: 10px 10px 4px; font-size: .72rem; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--pp-muted); }
+.pp-cmds-option { width: 100%; min-height: 44px; margin: 0; padding: 6px 10px; display: flex; align-items: center; gap: 12px; border: 0; border-radius: 10px; background: transparent; color: var(--pp-text); font: inherit; text-align: left; cursor: pointer; box-shadow: none; }
+.pp-cmds-option > svg { color: var(--pp-muted); }
+.pp-cmds-option[aria-selected=true] { background: var(--pp-accent-soft); }
+.pp-cmds-option[aria-selected=true] > svg { color: var(--pp-accent); }
+.pp-cmds-option[aria-disabled=true] { opacity: .5; }
+.pp-cmds-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.pp-cmds-title { font-weight: 600; }
+.pp-cmds-desc { font-size: .8rem; color: var(--pp-muted); }
+.pp-cmds-option kbd { visibility: hidden; }
+.pp-cmds-option[aria-selected=true] kbd { visibility: visible; }
+.pp-cmds-sw { display: inline-block; flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--sw); box-shadow: inset 0 0 0 1px rgb(0 0 0 / .12); }
+.pp-cmds-empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 28px 10px; color: var(--pp-muted); text-align: center; }
+.pp-cmds-foot { display: flex; justify-content: space-between; gap: 10px; padding: 8px 4px 12px; border-top: 1px solid var(--pp-line); font-size: .78rem; color: var(--pp-muted); }
+.pp-cmds-foot > span:first-child { display: flex; gap: 12px; }
+@media (max-width: 540px) { .pp-cmds-foot > span:first-child { display: none; } }
+
+/* The middle of the pie: the command symbol on the first ring, a back arrow on inner rings */
+.pandopie .pp-center.pp-cmd-center .pp-center-icon, .pandopie .pp-center.pp-back-center .pp-center-icon { color: var(--pp-accent); }
+
+/* The confirm pie: a see-through layer above everything, open windows included, holding the pie and its question */
+dialog.pp-ask-layer { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: transparent; overflow: visible; }
+dialog.pp-ask-layer::backdrop { background: transparent; }
+/* The question above the pie, and the action's slice in the danger colour */
+.pp-ask-line { position: fixed; z-index: 1001; left: 50%; top: 30%; transform: translate(-50%, -100%); box-sizing: border-box; width: max-content; max-width: min(360px, calc(100vw - 24px)); padding: 10px 14px; border-radius: 14px; background: var(--pp-surface); border: 1px solid var(--pp-line); box-shadow: 0 10px 30px rgb(20 24 28 / .2); text-align: center; pointer-events: none; }
+.pp-ask-line[hidden] { display: none; }
+.pp-ask-line strong { display: block; font-size: 1.02rem; line-height: 1.3; overflow-wrap: anywhere; }
+.pp-ask-line span { display: block; margin-top: 2px; font-size: .84rem; color: var(--pp-muted); }
+.pp-ask-line span:empty { display: none; }
+.pandopie .pp-item.pp-danger { color: var(--pp-danger); }
+.pandopie .pp-item.pp-danger.pp-hot { background: var(--pp-danger); border-color: var(--pp-danger); color: #fff; }
+.pandopie .pp-center.pp-ask-middle.pp-danger .pp-center-icon { color: var(--pp-danger); }
+
+/* A letter that two slices share: both flash, then the first runs */
+.pandopie .pp-item.pp-letter { animation: pp-letter .28s ease-out; }
+@keyframes pp-letter { 40% { box-shadow: 0 0 0 4px var(--pp-accent); } }
+</style>
+<!-- ============================== PandoPie: copy as-is (end) ============================== -->
+
+<!-- BeerCSS styles the address book. The pie above is unchanged and reads the names below. -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/beercss@5.0.3/dist/cdn/beer.min.css">
+<!-- ============================== Your app: replace this (start) ============================== -->
+<style>/* Contacts: the example app's styles */
+/* Point the pie's colour names at BeerCSS, and keep the four Appearance accents. BeerCSS starts purple. */
+/* These names are set on body as well as :root, so they follow body.dark instead of the light values inherited from :root. */
+:root, body {
+  --accent: var(--primary);
+  --on-accent: var(--on-primary);
+  --accent-soft: var(--primary-container);
+  --bg: var(--background);
+  --subtle: var(--surface-container);
+  --line: var(--outline-variant);
+  --text: var(--on-surface);
+  --muted: var(--on-surface-variant);
+  --danger: var(--error);
+  --green: var(--tertiary);
+  --green-bg: var(--tertiary-container);
+  --amber: var(--on-error-container);
+  --amber-bg: var(--error-container);
+}
+html:not([data-accent]), html:not([data-accent]) body { --primary: #795909; --on-primary: #fff; --primary-container: #f5e8bd; --on-primary-container: #3a2c00; }
+html[data-theme=dark]:not([data-accent]), html[data-theme=dark]:not([data-accent]) body { --primary: #efd080; --on-primary: #3a2c00; --primary-container: #4a3d20; --on-primary-container: #f5e8bd; }
+html[data-accent=forest], html[data-accent=forest] body { --primary: #356549; --on-primary: #fff; --primary-container: #dfeee2; --on-primary-container: #14301f; }
+html[data-theme=dark][data-accent=forest], html[data-theme=dark][data-accent=forest] body { --primary: #a9dcb5; --on-primary: #14301f; --primary-container: #263e30; --on-primary-container: #dfeee2; }
+html[data-accent=ocean], html[data-accent=ocean] body { --primary: #315e92; --on-primary: #fff; --primary-container: #dce9f8; --on-primary-container: #0d2744; }
+html[data-theme=dark][data-accent=ocean], html[data-theme=dark][data-accent=ocean] body { --primary: #a9cef9; --on-primary: #0d2744; --primary-container: #263950; --on-primary-container: #dce9f8; }
+html[data-accent=plum], html[data-accent=plum] body { --primary: #78528b; --on-primary: #fff; --primary-container: #eee1f4; --on-primary-container: #3a2044; }
+html[data-theme=dark][data-accent=plum], html[data-theme=dark][data-accent=plum] body { --primary: #e1b9f1; --on-primary: #3a2044; --primary-container: #44324b; --on-primary-container: #eee1f4; }
+html[data-theme=light] { color-scheme: light; }
+html[data-theme=dark] { color-scheme: dark; }
+
+html, body { height: 100%; }
+body { margin: 0; height: 100dvh; overflow: hidden; background: var(--bg); color: var(--text); font: 16px/1.5 var(--font); -webkit-tap-highlight-color: transparent; }
+kbd { display: inline-block; min-width: 1.5em; padding: 0 5px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; background: var(--surface); font: 600 .78em/1.6 var(--font); text-align: center; }
+:root.mac .kbd-other, :root:not(.mac) .kbd-mac { display: none; }
+.muted { color: var(--muted); }
+button svg { width: 18px; height: 18px; flex: none; }
+/* BeerCSS fills every svg. Lucide icons are strokes, so a circle would become a solid disc. */
+svg { fill: none; }
+
+/* Home: the app's name at the top, the launcher in the middle, a hint at the very bottom.
+   A press anywhere on #home opens the pie where it lands. */
+.home { position: fixed; inset: 0; display: grid; grid-template-rows: auto 1fr auto; justify-items: center; padding: calc(20px + env(safe-area-inset-top)) 16px calc(14px + env(safe-area-inset-bottom)); cursor: pointer; }
+.home-title { margin: 0; font-size: 1.35rem; font-weight: 700; letter-spacing: -.01em; }
+.hub { position: relative; align-self: center; display: grid; place-items: center; width: 220px; height: 220px; }
+.hub-ring { position: absolute; inset: 0; border-radius: 50%; border: 1.5px dashed color-mix(in srgb, var(--accent) 35%, var(--line)); background: radial-gradient(circle, var(--accent-soft) 0, transparent 62%); opacity: .7; pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) { .hub-ring { animation: spin 60s linear infinite; } @keyframes spin { to { transform: rotate(1turn); } } }
+.launcher { box-sizing: border-box; width: 112px; height: 112px; block-size: 112px; min-block-size: 0; padding: 0; border: 0; border-radius: 50%; background: var(--surface); background-color: var(--surface); color: inherit; font-size: inherit; box-shadow: 0 14px 40px rgb(20 24 28 / .22), 0 0 0 8px color-mix(in srgb, var(--surface) 60%, transparent); }
+.launcher:hover { background: var(--surface); }
+.launcher:focus-visible { outline: 3px solid var(--accent); outline-offset: 6px; }
+.launcher .logo { width: 62px; height: 62px; }
+.home-hint { margin: 0; font-size: .8rem; color: var(--muted); opacity: .75; }
+.logo { display: block; background: var(--logo) center / contain no-repeat; }
+
+/* Windows: each covers the whole screen, so home never shows behind it. On a computer the content keeps to a
+   centred column (the side padding grows with the screen). */
+dialog.sheet { box-sizing: border-box; position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; min-inline-size: 0; max-inline-size: none; margin: 0; padding: calc(14px + env(safe-area-inset-top)) max(16px, calc((100% - 680px) / 2)) calc(20px + env(safe-area-inset-bottom)); border: 0; border-radius: 0; background: var(--bg); color: var(--text); visibility: visible; opacity: 1; box-shadow: none; transform: none; z-index: auto; }
+dialog.sheet:not([open]) { display: none; }
+dialog.sheet::backdrop { background: transparent; }
+dialog.sheet[open] { display: flex; flex-direction: column; gap: 14px; }
+.sheet-head { flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.sheet-head h2 { margin: 0; font-size: 1.4rem; line-height: 1.3; overflow-wrap: anywhere; }
+.sheet-head p { margin: 2px 0 0; font-size: .9rem; }
+.sheet-x { flex: none; box-sizing: border-box; width: 40px; height: 40px; block-size: 40px; min-block-size: 0; padding: 0; border: 0; border-radius: 10px; background: transparent; background-color: transparent; color: var(--muted); font-size: inherit; }
+.sheet-x svg { width: 20px; height: 20px; }
+.sheet-head > h2, .sheet-head > div { flex: 1; min-width: 0; }
+/* Back: a pill at the top left, above the title, naming where it goes (Home, Contacts, a contact...) */
+.sheet-nav { flex: none; display: flex; margin: -6px 0 -4px -6px; }
+.sheet-back { box-sizing: border-box; display: inline-flex; align-items: center; gap: 2px; max-width: min(100%, 22rem); block-size: auto; min-block-size: 44px; min-height: 44px; padding: 0 16px 0 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 999px; background: var(--accent-soft); background-color: var(--accent-soft); color: var(--accent);
+  font: inherit; font-size: inherit; font-weight: 600; cursor: pointer; }
+.sheet-back svg { flex: none; width: 22px; height: 22px; stroke-width: 2.5; }
+.sheet-back [data-back-to] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet-back:hover { background: color-mix(in srgb, var(--accent) 18%, var(--accent-soft)); }
+.sheet-back:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sheet form { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+.buttons { flex: none; display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+
+/* A list of contacts (Contacts and Search) */
+.rows { flex: 1 1 auto; min-height: 60px; overflow-y: auto; overscroll-behavior: contain; list-style: none; margin: 0 -6px; padding: 0 6px; display: flex; flex-direction: column; gap: 2px; }
+button.row { box-sizing: border-box; width: 100%; block-size: auto; min-block-size: 56px; min-height: 56px; justify-content: flex-start; gap: 10px; padding: 8px 10px; border: 0; border-radius: 12px; background: transparent; background-color: transparent; color: var(--text); text-align: left; font: inherit; font-weight: 400; }
+button.row:hover { background-color: var(--surface-container); }
+.row-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.row-name { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row-sub { font-size: .84rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row mark { background: var(--accent-soft); color: inherit; border-radius: 3px; }
+.row .go { width: 16px; height: 16px; color: var(--muted); transform: rotate(-90deg); }
+.empty { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 26px 10px; color: var(--muted); font-size: .9rem; text-align: center; }
+.count { flex: none; margin: 0; font-size: .8rem; text-align: center; }
+.find { flex: none; display: flex; align-items: center; gap: 8px; margin: 0; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--muted); }
+.find:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.find svg { width: 18px; height: 18px; flex: none; }
+.find input { height: 44px; padding: 0; border: 0; background: transparent; box-shadow: none; }
+
+/* One contact */
+.facts { display: grid; grid-template-columns: 5.5rem 1fr; gap: 10px 14px; margin: 4px 0; overflow-y: auto; }
+.facts dt { color: var(--muted); font-size: .84rem; padding-top: 1px; }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+.facts a { color: var(--accent); }
+
+/* The form */
+.fields { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; margin: 0 -4px; padding: 12px 4px 2px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.error { margin: 0; padding: 8px 10px; border-radius: 9px; background: var(--amber-bg); color: var(--amber); font-size: .88rem; }
+
+/* Help and About */
+.doc-body { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
+.doc-body h3 { margin: 0 0 4px; font-size: .78rem; font-weight: 650; letter-spacing: .03em; text-transform: uppercase; color: var(--muted); }
+.doc-body p { margin: 0; color: var(--muted); font-size: .92rem; }
+.doc-body a { color: var(--accent); }
+.about-head { display: flex; align-items: center; gap: 12px; }
+.about-head .logo { width: 48px; height: 48px; }
+.about-head strong { display: block; font-size: 1.05rem; }
+.about-head span { display: block; font-size: .84rem; }
+
+/* A short note after an action, with Undo where it can be undone */
+.toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); z-index: 1100; display: flex; gap: 12px; align-items: center; width: max-content; max-width: calc(100vw - 24px); padding: 10px 12px; border-radius: 14px; background: var(--surface); color: var(--text); border: 1px solid var(--line); box-shadow: 0 12px 32px rgb(20 24 28 / .18); pointer-events: none; opacity: 0; transform: translate(-50%, 8px); }
+.toast.in { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+@media (prefers-reduced-motion: no-preference) { .toast { transition: opacity .2s, transform .2s; } }
+.toast-icon { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--green-bg); color: var(--green); }
+.toast-icon.warn { background: var(--amber-bg); color: var(--amber); }
+.toast-icon svg { width: 15px; height: 15px; stroke-width: 3; }
+.toast strong { display: block; font-size: .92rem; line-height: 1.3; }
+.toast p { margin: 2px 0 0; max-width: 22rem; font-size: .84rem; color: var(--muted); }
+.toast button { box-sizing: border-box; block-size: auto; min-block-size: 36px; min-height: 36px; padding: 4px 12px; border: 0; border-radius: 8px; background: transparent; background-color: transparent; color: var(--accent); font: inherit; font-weight: 600; }
+
+/* BeerCSS hides every dialog and turns every button into a filled control. Put the pie's own windows back. */
+dialog.pp-cmds, dialog.pp-ask-layer { visibility: visible; opacity: 1; z-index: auto; box-shadow: none; min-inline-size: 0; max-inline-size: none; transform: none; }
+dialog.pp-cmds:not([open]), dialog.pp-ask-layer:not([open]) { display: none; }
+button.pp-cmds-option, button.pp-cmds-x { box-sizing: border-box; block-size: auto; min-block-size: 0; border: 0; background: transparent; background-color: transparent; color: var(--text); font: inherit; font-weight: inherit; }
+button.pp-cmds-x { width: 40px; height: 40px; padding: 0; border-radius: 10px; color: var(--muted); }
+button.pp-cmds-option { width: 100%; min-height: 44px; padding: 6px 10px; border-radius: 10px; justify-content: flex-start; }
+button.pp-cmds-option[aria-selected=true] { background-color: var(--accent-soft); }
+
+/* BeerCSS adds a top margin between neighbouring blocks. The windows already space themselves. */
+.home > *, dialog.sheet > *, .sheet-head > *, .fields > *, .two > *, .buttons > *, .doc-body > *, .doc-body > div > *, .facts > * { margin-block-start: 0 !important; }
+#fNotes { min-block-size: 7rem; }
+/* Outlined fields zero the top padding, so a floated label lands on the text. */
+.field.label.border > input, .field.label.border > textarea { padding-block: 1.25rem .4rem !important; }
+
+/* New and Edit are a BeerCSS full-page dialog (class max). A top bar holds the back arrow (Cancel), the title and Save,
+   so Save stays in reach above a phone's keyboard. The form below it scrolls. */
+dialog.max { display: flex; flex-direction: column; overflow: hidden; }
+/* BeerCSS hides a closed dialog with visibility, so it can slide. Say so here too: if BeerCSS doesn't load, a closed New or Edit stays hidden. */
+dialog.max:not([open]) { visibility: hidden; pointer-events: none; }
+dialog.max > header, dialog.max > form { margin-block-start: 0 !important; }
+dialog.max > header { flex: none; }
+dialog.max > header > nav { flex-wrap: nowrap; }
+dialog.max > form { flex: 1 1 auto; min-block-size: 0; overflow: auto; }
+dialog.max .fields { overflow: visible; flex: none; margin: 0; padding: 12px 0 8px; }
+dialog.max header h5 { margin: 0; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+dialog.max header button { flex: none; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+</style>
+</head>
+<body>
+<!-- Home: a press anywhere here opens the pie where it lands. The launcher opens it too, and takes Enter. -->
+<main class="home" id="home">
+  <h1 class="home-title">Contacts</h1>
+  <div class="hub">
+    <span class="hub-ring" aria-hidden="true"></span>
+    <button type="button" id="launcher" class="launcher" aria-label="Open the menu" title="Open the menu"><span class="logo" aria-hidden="true"></span></button>
+  </div>
+  <p class="home-hint">Tap anywhere or press Space</p>
+</main>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<!-- All contacts -->
+<dialog id="listDlg" class="sheet" aria-labelledby="listTitle">
+  <nav class="sheet-nav"><button type="button" class="sheet-back" data-close aria-label="Back"><span data-icon="chevron-left"></span><span data-back-to>Home</span></button></nav><div class="sheet-head"><h2 id="listTitle">Contacts</h2></div>
+  <ul id="listRows" class="rows" aria-labelledby="listTitle"></ul>
+  <p id="listCount" class="count muted"></p>
+</dialog>
+
+<!-- Search -->
+<dialog id="searchDlg" class="sheet" aria-labelledby="searchTitle">
+  <nav class="sheet-nav"><button type="button" class="sheet-back" data-close aria-label="Back"><span data-icon="chevron-left"></span><span data-back-to>Home</span></button></nav><div class="sheet-head"><h2 id="searchTitle">Search</h2></div>
+  <label class="find"><span data-icon="search"></span><input id="findInput" type="search" placeholder="Name, company, phone, email…" aria-label="Search contacts" autocomplete="off" spellcheck="false" enterkeyhint="search"></label>
+  <ul id="findRows" class="rows" aria-label="Matching contacts"></ul>
+  <p id="findCount" class="count muted" aria-live="polite"></p>
+</dialog>
+
+<!-- One contact -->
+<dialog id="viewDlg" class="sheet" aria-labelledby="viewName">
+  <nav class="sheet-nav"><button type="button" class="sheet-back" data-close aria-label="Back"><span data-icon="chevron-left"></span><span data-back-to>Home</span></button></nav><div class="sheet-head"><div><h2 id="viewName"></h2><p id="viewCompany" class="muted"></p></div></div>
+  <dl id="viewFacts" class="facts"></dl>
+    <div class="buttons">
+      <button type="button" id="viewEdit" class="border"><span data-icon="pencil"></span><span>Edit</span></button>
+      <button type="button" id="viewDelete" class="border error-text"><span data-icon="trash-2"></span><span>Delete</span></button>
+    </div>
+</dialog>
+
+<!-- New or Edit: a BeerCSS full-page dialog. Top bar: back (Cancel), title, Save. -->
+<dialog id="editDlg" class="max" aria-labelledby="editTitle">
+  <header>
+    <nav>
+      <button type="button" class="transparent circle" data-close aria-label="Back"><span data-icon="arrow-left"></span><span data-back-to class="sr">Home</span></button>
+      <h5 id="editTitle" class="max">New contact</h5>
+      <button type="submit" form="editForm"><span data-icon="check"></span><span>Save</span></button>
+    </nav>
+  </header>
+  <form id="editForm" method="dialog" novalidate>
+    <div class="fields">
+      <div class="two">
+        <div class="field label border"><input id="fFirst" name="first" placeholder=" " autocomplete="off" autocapitalize="words"><label for="fFirst">First name</label></div>
+        <div class="field label border"><input id="fLast" name="last" placeholder=" " autocomplete="off" autocapitalize="words"><label for="fLast">Last name</label></div>
+      </div>
+      <div class="field label border"><input id="fCompany" name="company" placeholder=" " autocomplete="off"><label for="fCompany">Company</label></div>
+      <div class="field label border"><input id="fPhone" name="phone" type="tel" placeholder=" " autocomplete="off" inputmode="tel"><label for="fPhone">Phone</label></div>
+      <div class="field label border"><input id="fEmail" name="email" type="email" placeholder=" " autocomplete="off" inputmode="email" spellcheck="false"><label for="fEmail">Email</label></div>
+      <div class="field label border"><textarea id="fNotes" name="notes" rows="4" placeholder=" "></textarea><label for="fNotes">Notes</label></div>
+      <p id="editError" class="error" role="alert" hidden></p>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="helpDlg" class="sheet" aria-labelledby="helpTitle">
+  <div class="sheet-head"><h2 id="helpTitle">Help</h2><button type="button" class="sheet-x" data-close aria-label="Close"><span data-icon="x"></span></button></div>
+  <div class="doc-body">
+    <div><h3>The pie</h3><p>Tap anywhere and the pie opens where you tapped. Tap a command, or hold and flick toward one without lifting. Each command opens its own screen. The arrow at the top left goes back one step, and so do your browser's back button and your phone's back gesture. Tap outside the pie or press <kbd>Esc</kbd> to close it.</p></div>
+    <div><h3>Where things are</h3><p>Up is Contacts. Clockwise from there: New, Search, Appearance at the bottom, Help, and About.</p></div>
+    <div><h3>The middle</h3><p>On the first ring the middle opens a list of every command: type a few letters to find one. On an inner ring it goes back.</p></div>
+    <div><h3>Deleting</h3><p>A small pie asks first: Delete to the right, Cancel to the left and in the middle, so a slip never deletes anything. You can still undo it for a few seconds.</p></div>
+    <div><h3>Keys</h3><p><kbd>Space</kbd> or <span class="kbd-mac"><kbd>⌘K</kbd></span><span class="kbd-other"><kbd>Ctrl+K</kbd></span> opens the pie; press <span class="kbd-mac"><kbd>⌘K</kbd></span><span class="kbd-other"><kbd>Ctrl+K</kbd></span> again for the command list. With the pie open, a letter runs the slice that starts with it, and when two share a letter the first runs, so <kbd>A</kbd> is Appearance. Arrows pick a direction and <kbd>Enter</kbd> chooses. With the pie closed, <kbd>N</kbd> adds a contact, <kbd>/</kbd> searches and <kbd>L</kbd> lists them.</p></div>
+  </div>
+</dialog>
+
+<dialog id="aboutDlg" class="sheet" aria-labelledby="aboutTitle">
+  <div class="sheet-head"><h2 id="aboutTitle">About</h2><button type="button" class="sheet-x" data-close aria-label="Close"><span data-icon="x"></span></button></div>
+  <div class="doc-body">
+    <div class="about-head"><span class="logo" aria-hidden="true"></span><div><strong>Contacts</strong><span class="muted" id="aboutVersion"></span></div></div>
+    <p>A small address book run from one PandoPie pie menu. It is a template: one file to read, copy and change.</p>
+    <p id="aboutStore">Your contacts are kept in this browser only, in IndexedDB, on this device. Nothing is sent anywhere.</p>
+    <p>PandoPie is open source under the MIT licence, with icons from Lucide (ISC licence). Source: <a href="https://github.com/Rob-McCormack/pando-pie-hackernoon" target="_blank" rel="noopener">github.com/Rob-McCormack/pando-pie-hackernoon</a></p>
+  </div>
+</dialog>
+<!-- ============================== Your app: replace this (end) ============================== -->
+
+<!-- ============================== PandoPie: copy as-is (start) ============================== -->
+<script>/* PandoPie: the pie menu itself */
+/*!
+ * PandoPie 0.2.0 — a round pie menu for the web.
+ * Press anywhere and flick toward an item, or tap to open and tap an item.
+ * Works with touch, a mouse, a pen and the keyboard. No dependencies.
+ * MIT licence. https://github.com/Rob-McCormack/pando-pie-hackernoon
+ * The two built-in icons (Back and Close) are from Lucide, ISC licence.
+ */
+(function (root, factory) {
+  "use strict";
+  const PandoPie = factory();
+  if (typeof module === "object" && module.exports) module.exports = PandoPie;
+  else root.PandoPie = PandoPie;
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+
+  const TAU = Math.PI * 2;
+  const SVG_OPEN = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+  const BUILTIN = {
+    back: '<polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/>',
+    close: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  };
+  const SIZES = {
+    compact: { R: 98, C: 42, I: 52 },
+    normal: { R: 118, C: 50, I: 62 },
+    large: { R: 138, C: 58, I: 72 },
+  };
+  const DEFAULTS = {
+    items: [],            // the first ring: items, or ids from commands, e.g. ["search", { label: "New", children: [...] }]
+    commands: null,       // { id: { label, icon, run, checked, disabled, swatch } }: one list for the pie and your other menus
+    label: "Menu",        // shown in the middle when nothing is highlighted
+    icon: null,           // icon for the middle
+    target: null,         // element that opens the menu when pressed anywhere on it; null = none
+    launcher: null,       // a small button that opens the menu: press and flick, tap, or Enter
+    logo: null,           // markup shown in the middle when nothing is highlighted, e.g. '<img src="leaf.png" alt="">'
+    iconResolver: null,   // name => inner SVG markup, for icons given by name
+    size: "normal",       // "compact" | "normal" | "large" | { R, C, I } in pixels; shrinks itself to fit small screens
+    labels: true,         // show item names round the ring
+    dim: true,            // darken the page behind the menu
+    haptics: true,        // short buzz on phones that can vibrate
+    keyboard: true,       // Space on the focused target opens the menu
+    buttons: [0, 1, 2],   // mouse buttons that open the menu (0 left, 1 middle, 2 right)
+    zIndex: 1000,
+    onSelect: null,       // (item, path) => {}  path is the list of labels, e.g. ["Export", "CSV"]
+    onOpen: null,
+    onClose: null,
+  };
+
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const angDiff = (a, b) => { let d = (a - b) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return Math.abs(d); };
+  const nearest = (slots, a) => { let best = 0, bd = 9; slots.forEach((s, i) => { const d = angDiff(a, s.a); if (d < bd) { bd = d; best = i; } }); return best; };
+  const value = v => typeof v === "function" ? v() : v;
+  const DIRS = { ArrowRight: 0, ArrowDown: Math.PI / 2, ArrowLeft: Math.PI, ArrowUp: -Math.PI / 2 };
+
+  // An item is an object, or the id of one of the commands. Unknown ids are left out.
+  function resolve(it, commands) {
+    if (typeof it !== "string") return it || null;
+    const c = commands && commands[it];
+    if (!c) { if (typeof console !== "undefined") console.warn("PandoPie: no command called " + it); return null; }
+    if (c.id == null) c.id = it;
+    return c;
+  }
+  const kidsOf = (node, commands) => (value(node.children) || []).map(it => resolve(it, commands)).filter(Boolean);
+  // Every item you can choose, with the names of the rings above it: for a command palette or a menu bar.
+  function flatten(items, commands, path) {
+    const out = [];
+    for (const it of kidsOf({ children: items }, commands)) {
+      if (it.children) out.push(...flatten(it.children, commands, (path || []).concat(value(it.label))));
+      else out.push({ id: it.id, item: it, path: path || [] });
+    }
+    return out;
+  }
+
+  // Ring items sit evenly round the middle, starting at the top. A ring opened from an item keeps
+  // one place for Back, pointing to where it came from, and spreads its items round the rest.
+  function slotsFor(node, back, commands) {
+    const kids = kidsOf(node, commands);
+    if (back == null) return kids.map((it, i) => ({ it, a: -Math.PI / 2 + i * TAU / kids.length }));
+    const n = kids.length + 1;
+    return [{ back: true, a: back }, ...kids.map((it, i) => ({ it, a: back + (i + 1) * TAU / n }))];
+  }
+  function sector(a, half, r0, r1) {
+    const p = (r, t) => (r * Math.cos(t)).toFixed(1) + " " + (r * Math.sin(t)).toFixed(1), large = half * 2 > Math.PI ? 1 : 0;
+    return `M${p(r0, a - half)}L${p(r1, a - half)}A${r1} ${r1} 0 ${large} 1 ${p(r1, a + half)}L${p(r0, a + half)}A${r0} ${r0} 0 ${large} 0 ${p(r0, a - half)}Z`;
+  }
+
+  class PandoPie {
+    constructor(options) {
+      this.o = Object.assign({}, DEFAULTS, options);
+      this.levels = []; this.mode = "tap"; this.gest = null; this.busy = false; this.isOpen = false;
+      this.trail = []; this.lastPt = null; this.fitting = false; this.timer = 0;
+
+      const el = this.el = document.createElement("div");
+      el.className = "pandopie"; el.hidden = true;
+      el.setAttribute("role", "menu"); el.setAttribute("aria-label", this.o.label);
+      el.innerHTML = '<div class="pp-layer"></div><svg class="pp-trail" aria-hidden="true"><polyline points=""/></svg>';
+      el.style.zIndex = this.o.zIndex;
+      this.layer = el.firstChild; this.trailLine = el.lastChild.firstChild;
+      document.body.appendChild(el);
+
+      this._down = e => this.onDown(e);
+      this._move = e => this.onMove(e);
+      this._up = e => this.onUp(e);
+      this._cancel = e => { if (this.gest && e.pointerId === this.gest.id) this.close(); };
+      this._key = e => this.onKey(e);
+      this._noMenu = e => e.preventDefault();
+      this._noTouch = e => { if (e.cancelable) e.preventDefault(); };   // no long-press callout, scroll or zoom
+      this._launch = e => { if (!e.detail && !this.isOpen && !this.busy) { const r = this.launcher.getBoundingClientRect(); this.openRoot(r.left + r.width / 2, r.top + r.height / 2, "tap"); } };
+      this._resize = () => { if (this.isOpen) this.close(); };
+      this._blur = () => { if (this.isOpen && this.gest) this.close(); };
+
+      el.addEventListener("pointerdown", this._down);
+      el.addEventListener("contextmenu", this._noMenu);
+      el.addEventListener("touchstart", this._noTouch, { passive: false });
+      addEventListener("pointermove", this._move);
+      addEventListener("pointerup", this._up);
+      addEventListener("pointercancel", this._cancel);
+      addEventListener("keydown", this._key);
+      addEventListener("resize", this._resize);
+      addEventListener("blur", this._blur);
+      if (this.o.target) this.attach(this.o.target);
+      if (this.o.launcher) this.setLauncher(this.o.launcher);
+    }
+
+    // ---- Public API ----
+    attach(target) {
+      this.detach();
+      const t = this.target = typeof target === "string" ? document.querySelector(target) : target;
+      if (!t) return this;
+      t.addEventListener("pointerdown", this._down);
+      t.addEventListener("contextmenu", this._noMenu);
+      t.addEventListener("touchstart", this._noTouch, { passive: false });
+      t.classList.add("pp-target");
+      if (this.o.keyboard && !t.hasAttribute("tabindex") && !/^(BUTTON|A|INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) t.tabIndex = 0;
+      return this;
+    }
+    detach() {
+      const t = this.target; if (!t) return this;
+      t.removeEventListener("pointerdown", this._down);
+      t.removeEventListener("contextmenu", this._noMenu);
+      t.removeEventListener("touchstart", this._noTouch);
+      t.classList.remove("pp-target");
+      this.target = null;
+      return this;
+    }
+    // A button that opens the menu, for pages where pressing anywhere should keep its usual meaning.
+    setLauncher(el) {
+      const old = this.launcher;
+      if (old) {
+        old.removeEventListener("pointerdown", this._down);
+        old.removeEventListener("contextmenu", this._noMenu);
+        old.removeEventListener("touchstart", this._noTouch);
+        old.removeEventListener("click", this._launch);
+        old.classList.remove("pp-target");
+      }
+      const b = this.launcher = typeof el === "string" ? document.querySelector(el) : el || null;
+      if (b) {
+        b.addEventListener("pointerdown", this._down);
+        b.addEventListener("contextmenu", this._noMenu);
+        b.addEventListener("touchstart", this._noTouch, { passive: false });
+        b.addEventListener("click", this._launch);   // Enter or Space on the focused button
+        b.classList.add("pp-target");
+      }
+      return this;
+    }
+    setItems(items, label, icon) {
+      this.close();
+      this.o.items = items;
+      if (label != null) { this.o.label = label; this.el.setAttribute("aria-label", label); }
+      if (icon !== undefined) this.o.icon = icon;
+      return this;
+    }
+    setOptions(o) {
+      this.close(); Object.assign(this.o, o); this.el.style.zIndex = this.o.zIndex;
+      if ("target" in o) { if (o.target) this.attach(o.target); else this.detach(); }
+      if ("launcher" in o) this.setLauncher(o.launcher);
+      return this;
+    }
+    // Every item that can be chosen, with its ring names: [{ id, item, path }]
+    commands() { return flatten(value(this.o.items) || [], this.o.commands); }
+    // Start a press-and-flick from your own button, such as one on each row of a list:
+    // call it from that button's pointerdown. x and y default to where the press is.
+    press(e, x, y) {
+      if (this.gest || this.busy || this.isOpen) return this;
+      if (e.pointerType === "mouse" && this.o.buttons.indexOf(e.button) < 0) return this;
+      if (e.cancelable) e.preventDefault();
+      this.openRoot(x == null ? e.clientX : x, y == null ? e.clientY : y, "drag");
+      this.gest = { id: e.pointerId, x0: e.clientX, y0: e.clientY, moved: false, startedOpen: false, d0: 0 };
+      this.trail = [[e.clientX, e.clientY]]; this.drawTrail();
+      return this;
+    }
+    open(x, y, mode) {
+      if (x == null || y == null) [x, y] = this.center();
+      this.openRoot(x, y, mode || "tap");
+      return this;
+    }
+    close() {
+      const was = this.isOpen || this.busy;
+      clearTimeout(this.timer);
+      this.busy = false; this.isOpen = false; this.gest = null; this.levels = [];
+      this.el.hidden = true; this.layer.innerHTML = "";
+      document.documentElement.classList.remove("pandopie-open");
+      this.clearTrail();
+      if (was && this.o.onClose) this.o.onClose();
+      return this;
+    }
+    destroy() {
+      this.close(); this.detach(); this.setLauncher(null);
+      removeEventListener("pointermove", this._move);
+      removeEventListener("pointerup", this._up);
+      removeEventListener("pointercancel", this._cancel);
+      removeEventListener("keydown", this._key);
+      removeEventListener("resize", this._resize);
+      removeEventListener("blur", this._blur);
+      this.el.remove();
+    }
+
+    // ---- Geometry ----
+    center() {
+      const r = this.target ? this.target.getBoundingClientRect() : { left: 0, top: 0, width: innerWidth, height: innerHeight };
+      return [r.left + r.width / 2, r.top + r.height / 2];
+    }
+    geo() {
+      const s = this.o.size, b = typeof s === "object" ? s : SIZES[s] || SIZES.normal, k = this.scale || 1;
+      const g = { R: b.R * k, C: b.C * k, I: b.I * k, k };
+      g.dead = Math.max(18, g.C * 0.55);                 // the middle: no item chosen
+      g.T = g.R * 0.85;                                  // slide this far onto a ring item to open its ring
+      g.edge = g.R + g.I / 2 + (this.o.labels ? 24 : 10); // room round the middle (fit() then makes the names fit)
+      g.closeR = g.edge + 56;                            // a tap further out than this closes the menu
+      return g;
+    }
+    // On a small screen, shrink the menu (to no less than 40px items) so it and its names fit.
+    autoScale() {
+      const s = this.o.size, b = typeof s === "object" ? s : SIZES[s] || SIZES.normal;
+      const room = Math.min(innerWidth, innerHeight) / 2 - 8, need = b.R + b.I / 2 + (this.o.labels ? 64 : 8);
+      this.minScale = Math.min(1, Math.max(0.6, 40 / b.I));
+      this.scale = Math.max(this.minScale, Math.min(1, room / need));
+      this.shrinks = 0;
+    }
+    clampPt(x, y) {
+      const m = this.g.edge, cl = (v, lo, hi) => lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v));
+      return [cl(x, m, innerWidth - m), cl(y, m, innerHeight - m)];
+    }
+    cur() { return this.levels[this.levels.length - 1]; }
+    icon(spec) {
+      if (!spec) return "";
+      if (spec.trim().charAt(0) === "<") return spec.indexOf("<svg") === 0 ? spec : SVG_OPEN + spec + "</svg>";
+      const inner = this.o.iconResolver ? this.o.iconResolver(spec) : "";
+      if (!inner) return "";
+      return inner.indexOf("<svg") === 0 ? inner : SVG_OPEN + inner + "</svg>";
+    }
+    buzz(ms) { if (this.o.haptics && typeof navigator.vibrate === "function") try { navigator.vibrate(ms); } catch (e) {} }
+
+    // ---- Drawing ----
+    render(anim) {
+      const g = this.g, Ls = this.levels, L = this.cur();
+      this.el.classList.toggle("pp-dim", !!this.o.dim);
+      this.el.style.setProperty("--pp-cx", L.cx + "px"); this.el.style.setProperty("--pp-cy", L.cy + "px");
+      let h = '<svg class="pp-links">';
+      for (let k = 0; k < Ls.length - 1; k++) h += `<line x1="${Ls[k].cx}" y1="${Ls[k].cy}" x2="${Ls[k + 1].cx}" y2="${Ls[k + 1].cy}"/>`;
+      h += "</svg>";
+      for (let k = 0; k < Ls.length - 1; k++) h += `<div class="pp-crumb" style="left:${Ls[k].cx}px;top:${Ls[k].cy}px"></div>`;
+      const disc = g.R + g.I / 2 + 10, W = disc + 6;
+      h += `<div class="pp-level${anim ? " pp-anim" : ""}" style="left:${L.cx}px;top:${L.cy}px;--pp-R:${g.R}px;--pp-C:${g.C}px;--pp-I:${g.I}px;--pp-k:${Math.max(0.85, g.k).toFixed(2)}">`;
+      h += `<div class="pp-disc" style="width:${disc * 2}px;height:${disc * 2}px;left:${-disc}px;top:${-disc}px"></div>`;
+      h += `<svg class="pp-wedge" width="${W * 2}" height="${W * 2}" viewBox="${-W} ${-W} ${W * 2} ${W * 2}" style="left:${-W}px;top:${-W}px"><path d=""/></svg>`;
+      L.slots.forEach((s, i) => {
+        const x = Math.cos(s.a) * g.R, y = Math.sin(s.a) * g.R, it = s.it, sw = it && value(it.swatch);
+        let inner = s.back ? this.icon(BUILTIN.back) : sw ? `<span class="pp-swatch" style="--pp-sw:${esc(sw)}"></span>` : this.icon(value(it.icon));
+        if (!s.back && !inner) inner = `<span class="pp-initial">${esc(String(value(it.label) || "?").charAt(0))}</span>`;
+        if (it && it.children) {  // little dots preview the ring this item opens
+          slotsFor(it, s.a + Math.PI, this.o.commands).filter(c => !c.back).forEach(c => {
+            const r = g.I / 2 + 6;
+            inner += `<span class="pp-dot" style="--pp-dx:${(Math.cos(c.a) * r).toFixed(1)}px;--pp-dy:${(Math.sin(c.a) * r).toFixed(1)}px"></span>`;
+          });
+        }
+        const checkable = !!it && "checked" in it, on = checkable && value(it.checked), off = !!it && value(it.disabled);
+        const cls = "pp-item" + (s.back ? " pp-back" : "") + (on ? " pp-on" : "") + (off ? " pp-off" : "");
+        const name = s.back ? "Back" : value(it.label);
+        h += `<div class="${cls}" data-i="${i}" role="${checkable ? "menuitemcheckbox" : "menuitem"}"${checkable ? ` aria-checked="${!!on}"` : ""}${off ? ' aria-disabled="true"' : ""} aria-label="${esc(name)}" style="--pp-x:${x.toFixed(1)}px;--pp-y:${y.toFixed(1)}px;--pp-d:${i * 14}ms">${inner}</div>`;
+        if (this.o.labels) {
+          const c = Math.cos(s.a), sn = Math.sin(s.a), side = Math.abs(c) > 0.92;  // side items put their name underneath, so the menu fits a phone
+          const tx = side ? `calc(${x.toFixed(1)}px - 50%)` : `calc(${(c * (g.R + g.I / 2 + 6)).toFixed(1)}px + ${(-50 + 50 * c).toFixed(1)}%)`;
+          const ty = side ? `${(y + g.I / 2 + 4).toFixed(1)}px` : `calc(${(sn * (g.R + g.I / 2 + 6)).toFixed(1)}px + ${(-50 + 50 * sn).toFixed(1)}%)`;
+          h += `<div class="pp-label" data-i="${i}" aria-hidden="true" style="transform:translate(${tx},${ty})">${esc(name)}</div>`;
+        }
+      });
+      h += '<div class="pp-center" aria-live="polite"><span class="pp-center-icon"></span><span class="pp-center-label"></span></div></div>';
+      this.layer.innerHTML = h;
+      this.setHover(L.hover, true);
+      if (!this.fitting) this.fit(anim);
+    }
+    // Move the ring, names included, so all of it is on the screen.
+    fit(anim) {
+      const L = this.cur(), g = this.g, vw = innerWidth, vh = innerHeight, pad = 6, ir = g.I * 0.58;
+      let l = L.cx - g.C, r = L.cx + g.C, t = L.cy - g.C, b = L.cy + g.C;
+      for (const s of L.slots) {
+        const x = L.cx + Math.cos(s.a) * g.R, y = L.cy + Math.sin(s.a) * g.R;
+        l = Math.min(l, x - ir); r = Math.max(r, x + ir); t = Math.min(t, y - ir); b = Math.max(b, y + ir);
+      }
+      this.layer.querySelectorAll(".pp-label").forEach(e => { const q = e.getBoundingClientRect(); if (!q.width) return; l = Math.min(l, q.left); r = Math.max(r, q.right); t = Math.min(t, q.top); b = Math.max(b, q.bottom); });
+      // Still too big for the screen: shrink a little and draw it again (at most twice)
+      const over = Math.min((vw - pad * 2) / (r - l), (vh - pad * 2) / (b - t));
+      if (over < 1 && this.shrinks < 2 && this.scale > this.minScale) {
+        this.shrinks++; this.scale = Math.max(this.minScale, this.scale * over * 0.98); this.g = this.geo();
+        return this.render(anim);
+      }
+      const shift = (lo, hi, size) => hi - lo > size - pad * 2 ? size / 2 - (lo + hi) / 2 : Math.max(0, pad - lo) + Math.min(0, size - pad - hi);
+      const dx = shift(l, r, vw), dy = shift(t, b, vh);
+      if (Math.abs(dx) + Math.abs(dy) >= 0.5) {
+        L.cx += dx; L.cy += dy;
+        if (this.levels.length > 1) { const pr = this.levels[this.levels.length - 2]; L.slots = slotsFor(L.node, Math.atan2(pr.cy - L.cy, pr.cx - L.cx), this.o.commands); }
+        this.fitting = true; try { this.render(anim); } finally { this.fitting = false; }
+      }
+      // Last resort on the narrowest screens: slide any name that still sticks out back onto the screen
+      this.layer.querySelectorAll(".pp-label").forEach(e => {
+        const q = e.getBoundingClientRect(); if (!q.width) return;
+        const mx = Math.max(0, pad - q.left) + Math.min(0, vw - pad - q.right), my = Math.max(0, pad - q.top) + Math.min(0, vh - pad - q.bottom);
+        if (mx || my) { e.style.marginLeft = mx.toFixed(1) + "px"; e.style.marginTop = my.toFixed(1) + "px"; }
+      });
+    }
+    setHover(i, force) {
+      const L = this.cur(); if (!L) return;
+      if (!force && L.hover === i) return;
+      const changed = L.hover !== i; L.hover = i;
+      this.layer.querySelectorAll(".pp-item,.pp-label").forEach(e => e.classList.toggle("pp-hot", +e.dataset.i === i));
+      const wedge = this.layer.querySelector(".pp-wedge"), g = this.g;
+      if (i >= 0) { wedge.firstChild.setAttribute("d", sector(L.slots[i].a, Math.PI / L.slots.length, g.C + 4, g.R + g.I / 2 + 8)); wedge.classList.add("pp-show"); }
+      else wedge.classList.remove("pp-show");
+      const center = this.layer.querySelector(".pp-center"), s = L.slots[i];
+      let ic, label, swatch = null, logo = null;
+      if (i === -2) { ic = BUILTIN.close; label = "Close"; }
+      else if (s && s.back) { ic = BUILTIN.back; label = value(this.levels[this.levels.length - 2].node.label); }
+      else if (s) { ic = value(s.it.icon); label = value(s.it.label); swatch = value(s.it.swatch); }
+      else { ic = value(L.node.icon); label = value(L.node.label); logo = this.o.logo; }
+      center.classList.toggle("pp-close", i === -2);
+      center.querySelector(".pp-center-icon").innerHTML = logo ? `<span class="pp-logo">${logo}</span>` : swatch ? `<span class="pp-swatch" style="--pp-sw:${esc(swatch)}"></span>` : this.icon(ic);
+      center.querySelector(".pp-center-label").textContent = label || "";
+      if (changed && !force && i >= 0) this.buzz(6);
+    }
+
+    // ---- Moving through the rings ----
+    openRoot(x, y, mode) {
+      clearTimeout(this.timer);
+      this.autoScale(); this.g = this.geo();
+      const [cx, cy] = this.clampPt(x, y);
+      const node = { label: this.o.label, icon: this.o.icon, children: value(this.o.items) || [] };
+      this.isOpen = true; this.busy = false; this.mode = mode;
+      this.levels = [{ node, cx, cy, ax: x, ay: y, slots: slotsFor(node, null, this.o.commands), hover: -1 }];
+      this.el.hidden = false; document.documentElement.classList.add("pandopie-open");
+      this.render(true); this.buzz(10);
+      if (this.o.onOpen) this.o.onOpen();
+    }
+    pushLevel(i, x, y, viaDrag) {
+      const L = this.cur(), s = L.slots[i], g = this.g;
+      const ix = L.cx + Math.cos(s.a) * g.R, iy = L.cy + Math.sin(s.a) * g.R;
+      const [cx, cy] = viaDrag ? this.clampPt(x, y) : this.clampPt(ix, iy);
+      const back = (cx === L.cx && cy === L.cy) ? s.a + Math.PI : Math.atan2(L.cy - cy, L.cx - cx);
+      this.levels.push({ node: s.it, cx, cy, ax: viaDrag ? x : cx, ay: viaDrag ? y : cy, slots: slotsFor(s.it, back, this.o.commands), hover: -1 });
+      this.render(true); this.buzz(10);
+    }
+    popLevel(viaDrag, x, y) {
+      if (this.levels.length <= 1) return this.close();
+      this.levels.pop();
+      const L = this.cur(); L.hover = -1;
+      if (viaDrag) { L.ax = x; L.ay = y; } else { L.ax = L.cx; L.ay = L.cy; }
+      this.render(false); this.buzz(10);
+    }
+    activate(i) {
+      const L = this.cur(), s = L.slots[i];
+      if (s.back) return this.popLevel(false);
+      if (value(s.it.disabled)) return;
+      if (s.it.children) return this.pushLevel(i, 0, 0, false);
+      this.choose(s.it, i);
+    }
+    choose(item, i) {
+      const path = this.levels.slice(1).map(l => value(l.node.label)).concat(value(item.label));
+      const el = this.layer.querySelector(`.pp-item[data-i="${i}"]`);
+      if (el) el.classList.add("pp-picked");
+      this.buzz(18);
+      this.gest = null; this.isOpen = false; this.busy = true;   // ignore input while it flashes
+      this.timer = setTimeout(() => {
+        this.close();
+        const run = item.onSelect || item.run;
+        if (run) run(item, path);
+        if (this.o.onSelect) this.o.onSelect(item, path);
+      }, 150);
+    }
+
+    // ---- Pointer: press, flick, release; or tap, tap ----
+    track(x, y, pressed) {
+      const L = this.cur(), g = this.g, G = this.gest;
+      if (pressed && G && this.mode === "tap" && G.moved && G.d0 < g.T) { this.mode = "drag"; L.ax = L.cx; L.ay = L.cy; } // a slide from the middle is a flick
+      const drag = this.mode === "drag", rx = drag ? L.ax : L.cx, ry = drag ? L.ay : L.cy;
+      const dx = x - rx, dy = y - ry, d = Math.hypot(dx, dy);
+      let i;
+      if (d < g.dead) i = -1;
+      else if (!drag && Math.hypot(x - L.cx, y - L.cy) > g.closeR) i = -2;
+      else i = nearest(L.slots, Math.atan2(dy, dx));
+      this.setHover(i);
+      if (pressed && drag && G && G.moved && i >= 0 && d >= g.T) {
+        const s = L.slots[i];
+        if (s.back) this.popLevel(true, x, y);
+        else if (s.it.children && !value(s.it.disabled)) this.pushLevel(i, x, y, true);
+      }
+    }
+    onDown(e) {
+      if (this.gest || this.busy) return;                  // a second finger does nothing
+      if (e.pointerType === "mouse" && this.o.buttons.indexOf(e.button) < 0) return;
+      if (!this.isOpen && e.currentTarget !== this.target && e.currentTarget !== this.launcher) return;
+      e.preventDefault();
+      const x = e.clientX, y = e.clientY;
+      if (!this.isOpen) {
+        this.openRoot(x, y, "drag");
+        this.gest = { id: e.pointerId, x0: x, y0: y, moved: false, startedOpen: false, d0: 0 };
+      } else {
+        const L = this.cur();
+        this.gest = { id: e.pointerId, x0: x, y0: y, moved: false, startedOpen: true, d0: Math.hypot(x - L.cx, y - L.cy) };
+        this.track(x, y, true);
+      }
+      this.trail = [[x, y]]; this.drawTrail();
+    }
+    onMove(e) {
+      this.lastPt = [e.clientX, e.clientY];
+      if (!this.isOpen) return;
+      const G = this.gest;
+      if (G) {
+        if (e.pointerId !== G.id) return;
+        if (!G.moved && Math.hypot(e.clientX - G.x0, e.clientY - G.y0) > 8) G.moved = true;
+        this.track(e.clientX, e.clientY, true);
+        if (this.isOpen && this.mode === "drag") { this.trail.push([e.clientX, e.clientY]); if (this.trail.length > 40) this.trail.shift(); this.drawTrail(); }
+      } else if (e.pointerType === "mouse" && this.mode === "tap") this.track(e.clientX, e.clientY, false);
+    }
+    onUp(e) {
+      const G = this.gest;
+      if (!G || e.pointerId !== G.id) return;
+      this.gest = null; this.clearTrail();
+      if (!this.isOpen) return;
+      const L = this.cur(), i = L.hover;
+      if (i >= 0) this.activate(i);
+      else if (i === -2) this.close();
+      else if (G.startedOpen && !G.moved) this.popLevel(false);   // tap in the middle: back, or close
+      if (this.isOpen) {
+        this.mode = "tap";
+        const N = this.cur(); N.ax = N.cx; N.ay = N.cy;
+        if (e.pointerType !== "mouse") this.setHover(-1);
+      }
+    }
+    drawTrail() { this.trailLine.setAttribute("points", this.trail.map(p => p[0].toFixed(0) + "," + p[1].toFixed(0)).join(" ")); }
+    clearTrail() { this.trail = []; this.trailLine.setAttribute("points", ""); }
+
+    // ---- Keyboard ----
+    onKey(e) {
+      if (this.busy) return;
+      if (!this.isOpen) {
+        if (this.o.keyboard && this.target && e.code === "Space" && document.activeElement === this.target) {
+          e.preventDefault();
+          const r = this.target.getBoundingClientRect(), p = this.lastPt;
+          const inside = p && p[0] >= r.left && p[0] <= r.right && p[1] >= r.top && p[1] <= r.bottom;
+          const [x, y] = inside ? p : this.center();
+          this.openRoot(x, y, "tap");
+        }
+        return;
+      }
+      const L = this.cur(), n = L.slots.length;
+      if (e.key in DIRS) this.setHover(nearest(L.slots, DIRS[e.key]));
+      else if (e.key === "Tab") this.setHover(L.hover < 0 ? (e.shiftKey ? n - 1 : 0) : (L.hover + (e.shiftKey ? n - 1 : 1)) % n);
+      else if (e.key === "Enter" || e.key === " ") { if (L.hover >= 0) this.activate(L.hover); else this.popLevel(false); }
+      else if (e.key === "Backspace") this.popLevel(false);
+      else if (e.key === "Escape") this.close();
+      else if (/^[1-9]$/.test(e.key)) { const items = L.slots.map((s, i) => s.back ? -1 : i).filter(i => i >= 0), k = items[+e.key - 1]; if (k != null) this.activate(k); else return; }
+      else return;
+      e.preventDefault(); e.stopPropagation();
+    }
+  }
+
+  PandoPie.version = "0.2.0";
+  PandoPie.sizes = SIZES;
+  PandoPie.create = options => new PandoPie(options);
+  PandoPie.flatten = (items, commands) => flatten(value(items) || [], commands);
+  PandoPie.value = value;   // reads a field that may be a function, such as a label that changes
+  return PandoPie;
+});
+</script>
+<script>/* PandoPieApp: the rules every PandoPie app here follows, on top of the PandoPie class.
+   const app = PandoPieApp({ home, launcher, label, commands, menu, icons, keys, size, onOpen, onClose })
+   - home: element or selector. A press anywhere on it opens the pie where it lands.
+   - launcher: a button that opens the pie (tap, hold and flick, or Enter). Keyboard opening starts from it.
+   - commands, menu: the menu as data (see the notes at the top of the file).
+   - icons: { name: inner SVG markup of a 24x24 icon }, for icons given by name.
+   - keys: { key: function } single-key shortcuts on the home screen, when no pie, dialog or text field has them.
+   Returns { pie, confirm(o) -> Promise, openPie(), openCommands(), openWindow(dialog, done), closeWindow(dialog),
+     show(dialog, { enter, replace, leave }), back(), trail(), icon(name), commands(), run(id, args) }. */
+const PandoPieApp = (() => {
+  "use strict";
+  const KIT_ICONS = {
+    "command": "<path d=\"M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3\" />",
+    "x": "<path d=\"M18 6 6 18\" /><path d=\"m6 6 12 12\" />",
+    "search": "<circle cx=\"11\" cy=\"11\" r=\"8\" /><path d=\"m21 21-4.3-4.3\" />",
+    "search-x": "<path d=\"m13.5 8.5-5 5\" /><path d=\"m8.5 8.5 5 5\" /><circle cx=\"11\" cy=\"11\" r=\"8\" /><path d=\"m21 21-4.3-4.3\" />",
+  };
+  const SVG_OPEN = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
+  const BACK_ICON = '<polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/>';   // the same arrow as PandoPie's Back
+  const ANGLE = { right: 0, down: 90, left: 180, up: -90 };
+  const V = PandoPie.value;
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const el = x => typeof x === "string" ? document.querySelector(x) : x || null;
+  let made = 0;
+
+  return function PandoPieApp(o) {
+    const ICONS = Object.assign({}, KIT_ICONS, o.icons);
+    const icon = (n, cls) => SVG_OPEN + (cls ? ` class="${cls}"` : "") + ">" + (ICONS[n] || (n && n.trim().charAt(0) === "<" ? n : "")) + "</svg>";
+    const launcher = el(o.launcher), uid = "ppk" + (made++);
+    // Where a pie opened from the keyboard appears: the launcher, or the middle of the screen.
+    const anchor = () => {
+      const r = launcher && launcher.getBoundingClientRect();
+      return r && r.width ? [r.left + r.width / 2, r.top + r.height / 2] : [innerWidth / 2, innerHeight / 2];
+    };
+    const backHome = () => { if (!document.querySelector("dialog[open]") && launcher) launcher.focus({ preventScroll: true }); };
+
+    // ---- Windows: each grows as a circle from where it was asked for, and shrinks back into the launcher ----
+    // Where the next window grows from: the slice just picked, else the middle of the pie, else a press in the
+    // last second, else the launcher.
+    let origin = null, originT = 0, lastPress = null;
+    const from = (x, y) => { origin = [x, y]; originT = performance.now(); };
+    addEventListener("pointerdown", e => { lastPress = { x: e.clientX, y: e.clientY, t: performance.now() }; }, true);
+    const startPoint = () => {
+      const o2 = origin; origin = null;
+      if (o2 && performance.now() - originT < 1000) return o2;
+      if (lastPress && performance.now() - lastPress.t < 1000) return [lastPress.x, lastPress.y];
+      return anchor();
+    };
+    const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const circle = (r, x, y) => `circle(${Math.max(0, r).toFixed(1)}px at ${x.toFixed(1)}px ${y.toFixed(1)}px)`;
+    // Open and close times come from --pp-window-speed, e.g. "450ms 350ms".
+    const speed = () => {
+      const t = (getComputedStyle(document.documentElement).getPropertyValue("--pp-window-speed") || "").trim().split(/\s+/)
+        .map(v => /ms$/.test(v) ? parseFloat(v) : /s$/.test(v) ? parseFloat(v) * 1000 : NaN);
+      return [t[0] >= 0 ? t[0] : 450, t[1] >= 0 ? t[1] : (t[0] >= 0 ? t[0] : 350)];
+    };
+    const far = (x, y) => Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    function settle(d) { if (d._ppAnim) { d._ppAnim.onfinish = null; d._ppAnim.cancel(); d._ppAnim = null; } }
+    // Show a full-screen <dialog> as a modal window. done() runs once it fills the screen.
+    function openWindow(d, done) {
+      if (!d._ppWin) {   // Esc shrinks it too, instead of closing it at once
+        d._ppWin = true;
+        d.addEventListener("cancel", e => { e.preventDefault(); closeWindow(d); });
+      }
+      const [x, y] = startPoint();
+      d._ppFrom = [x, y];   // a step back shrinks it into this spot again
+      settle(d); d._ppClosing = false;
+      if (!d.open) d.showModal();
+      // A BeerCSS full-page dialog (class max) slides itself open. Don't also grow a circle over that.
+      // Its timer counts as the animation, so settle() stops it: a quick Back must not close the window it returns to.
+      if (d.classList.contains("max")) {
+        if (done) { const t = setTimeout(() => { d._ppAnim = null; done(); }, calm() ? 0 : 320); d._ppAnim = { onfinish: null, cancel: () => clearTimeout(t) }; }
+        return;
+      }
+      if (!d.animate) { if (done) done(); return; }
+      const a = d._ppAnim = calm()
+        ? d.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: "ease-out" })
+        : d.animate([{ clipPath: circle(0, x, y) }, { clipPath: circle(far(x, y), x, y) }], { duration: speed()[0], easing: "cubic-bezier(.3, .2, .2, 1)" });
+      a.onfinish = () => { d._ppAnim = null; if (done) done(); };
+    }
+    // Shrink a window into the spot x, y, then run done().
+    function shrink(d, x, y, done) {
+      if (d.classList.contains("max")) { done(); return; }
+      settle(d);
+      if (!d.animate) { done(); return; }
+      d._ppClosing = true;
+      const a = d._ppAnim = calm()
+        ? d.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: "ease-in" })
+        : d.animate([{ clipPath: circle(far(x, y), x, y) }, { clipPath: circle(0, x, y) }], { duration: speed()[1], easing: "cubic-bezier(.45, 0, .55, 1)" });
+      a.onfinish = () => { d._ppAnim = null; d._ppClosing = false; done(); };
+    }
+    // Close a window by shrinking it back into the launcher (or the middle of the screen).
+    // The window on top of the trail steps back instead, so its X or Esc never skips a step.
+    function closeWindow(d) {
+      if (isTop(d)) { back(); return; }
+      if (!d.open || d._ppClosing) return;
+      const at = trail.findIndex(t => t.d === d);
+      if (at >= 0) { trail.splice(at, 1); histBack(1); quietClose(d); return; }
+      const [x, y] = anchor();
+      shrink(d, x, y, () => d.close());
+    }
+
+    // ---- The trail: windows that lead somewhere, and Back ----
+    // show(d) opens a window over the one showing and remembers the way, like Home › Contacts › Ann › Edit.
+    // back() goes one step: the window shrinks into the spot it grew from and the one under it shows again,
+    // redrawn by the enter() it was shown with. Back from the first window goes home, into the launcher.
+    // With no window showing, show() starts a fresh trail, so anything picked from the pie starts one.
+    // Each step is an entry in the page's history, so the browser's back button, Android's back and the
+    // iPhone's swipe all step back too, instead of leaving the page.
+    const trail = [];   // { d, enter }, home first
+    const isTop = d => trail.length > 0 && trail[trail.length - 1].d === d;
+    let finishStep = null;   // ends a step back that is still shrinking, at once
+    const quietClose = d => { if (d.open) { d._ppQuiet = (d._ppQuiet || 0) + 1; d.close(); } };
+    function watch(d) {
+      if (d._ppTrail) return;
+      d._ppTrail = true;
+      d.addEventListener("close", () => {
+        if (d._ppQuiet) { d._ppQuiet--; return; }
+        if (!isTop(d)) return;   // closed by something else, such as the browser: count it as a step back
+        trail.pop(); histBack(1);
+        const prev = trail[trail.length - 1];
+        if (prev) { if (prev.enter) prev.enter(); if (!prev.d.open) prev.d.showModal(); } else backHome();
+      });
+    }
+    function show(d, opts) {
+      d = el(d); opts = opts || {};
+      if (finishStep) finishStep();
+      if (!trail.some(t => t.d.open)) clearTrail();
+      const at = trail.findIndex(t => t.d === d);
+      if (at >= 0) {   // already on the trail: step back to it
+        if (opts.enter) trail[at].enter = opts.enter;
+        if (at < trail.length - 1) back(trail.length - 1 - at);   // leave() on the way can still hold it
+        return d;
+      }
+      const old = trail[trail.length - 1];
+      if (opts.replace && old) trail.pop(); else histPush();
+      trail.push({ d, enter: opts.enter, leave: opts.leave });
+      watch(d);
+      nameBack(d);
+      // The new window grows over the old one, and the old one closes underneath once it is covered.
+      openWindow(d, () => { if (old && old.d.open) quietClose(old.d); });
+      return d;
+    }
+    function back(n, fromHistory, force) {
+      if (finishStep) finishStep();
+      n = Math.min(n || 1, trail.length);
+      if (!n) return false;
+      // A window shown with leave() can hold Back, for example to ask before unsaved changes are thrown away.
+      // leave() returns true to go, or false or a promise of the answer; Back then waits for it.
+      const t0 = trail[trail.length - 1];
+      if (!force && t0.leave) {
+        const ok = t0.leave();
+        if (ok !== true) {
+          if (fromHistory) histPush();   // the browser already stepped back: put the step back
+          Promise.resolve(ok).then(yes => { if (yes === true && isTop(t0.d)) back(n, false, true); });
+          return false;
+        }
+      }
+      const top = trail.pop();
+      for (let i = 1; i < n; i++) quietClose(trail.pop().d);
+      if (!fromHistory) histBack(n);
+      const prev = trail[trail.length - 1];
+      if (prev) {
+        // Put the window we go back to underneath the one that shrinks away.
+        if (prev.enter) prev.enter();
+        settle(top.d);
+        quietClose(top.d);
+        if (!prev.d.open) prev.d.showModal();
+        top.d.showModal();
+      }
+      const [x, y] = prev && top.d._ppFrom ? top.d._ppFrom : anchor();
+      const end = () => { finishStep = null; quietClose(top.d); if (!prev) backHome(); };
+      finishStep = () => { settle(top.d); top.d._ppClosing = false; end(); };
+      shrink(top.d, x, y, end);
+      return true;
+    }
+    // The back button names where it goes: the window underneath, or Home. Put [data-back-to] inside it.
+    const titleOf = d => (d.dataset.title || (document.getElementById(d.getAttribute("aria-labelledby")) || {}).textContent || "").trim();
+    function nameBack(d) {
+      const prev = trail.length > 1 ? trail[trail.length - 2].d : null;
+      const to = (prev && titleOf(prev)) || "Home";
+      d.querySelectorAll("[data-back-to]").forEach(e => {
+        e.textContent = to;
+        const b = e.closest("button"); if (b) { b.setAttribute("aria-label", "Back to " + to); b.title = "Back to " + to; }
+      });
+    }
+    // May every window on the trail be left? true, or a promise of the answer from the first leave() that holds.
+    // Ask before clearTrail() whenever a person could lose something.
+    function mayLeaveAll() {
+      for (let i = trail.length - 1; i >= 0; i--) {
+        const t = trail[i]; if (!t.leave) continue;
+        const ok = t.leave();
+        if (ok !== true) return Promise.resolve(ok).then(yes => yes === true);
+      }
+      return true;
+    }
+    // Close every window on the trail at once.
+    function clearTrail() {
+      if (finishStep) finishStep();
+      const n = trail.length;
+      while (trail.length) quietClose(trail.pop().d);
+      histBack(n);
+    }
+
+    // The page's history: one entry for each window on the trail.
+    const KEY = "pandopie";
+    let hist = 0, unwinding = 0, queued = 0, unwindTimer = 0, histOk = true;
+    try { hist = (history.state && history.state[KEY]) || 0; } catch (e) { histOk = false; }
+    function histPush() {
+      if (!histOk) return;
+      if (unwinding) { queued++; return; }   // wait until going back has landed
+      try { history.pushState({ [KEY]: hist + 1 }, ""); hist++; } catch (e) { histOk = false; }
+    }
+    function histBack(n) {
+      n = Math.min(n, hist);
+      if (!histOk || n <= 0) return;
+      hist -= n; unwinding++;
+      clearTimeout(unwindTimer); unwindTimer = setTimeout(flush, 1000);   // in case the browser never answers
+      try { history.go(-n); } catch (e) { histOk = false; unwinding = queued = 0; }
+    }
+    function flush() { unwinding = 0; clearTimeout(unwindTimer); while (queued > 0) { queued--; histPush(); } }
+    addEventListener("popstate", e => {
+      if (!histOk) return;
+      const depth = (e.state && e.state[KEY]) || 0;
+      if (unwinding) { if (--unwinding <= 0) flush(); return; }   // our own step back landing
+      hist = depth;
+      if (depth < trail.length) back(trail.length - depth, true);   // the browser's or the phone's back
+      else if (depth > trail.length) histBack(depth - trail.length);   // forward: nothing to go forward to
+    });
+    if (hist) histBack(hist);   // reloaded part way along a trail: start at home
+
+    // ---- The main pie. Its middle differs from the stock PandoPie:
+    // on the first ring it shows the command symbol and opens the command list (tap outside or Esc closes the pie),
+    // and on an inner ring it shows a back arrow.
+    class AppPie extends PandoPie {
+      setHover(i, force) {
+        super.setHover(i, force);
+        if (i !== -1 || !this.levels.length) return;
+        const c = this.layer.querySelector(".pp-center"); if (!c) return;
+        const top = this.levels.length === 1;
+        c.classList.toggle("pp-cmd-center", top); c.classList.toggle("pp-back-center", !top);
+        c.querySelector(".pp-center-icon").innerHTML = SVG_OPEN + ">" + (top ? ICONS.command : BACK_ICON) + "</svg>";
+        c.querySelector(".pp-center-label").textContent = top ? "Commands" : "Back";
+      }
+      popLevel(viaDrag, x, y) {   // a tap in the middle, or Enter with nothing highlighted
+        if (this.levels.length <= 1 && !viaDrag) { const L = this.cur(); from(L.cx, L.cy); this.close(); openCommands(); return; }
+        return super.popLevel(viaDrag, x, y);
+      }
+      choose(item, i) {           // the window this opens grows from the slice
+        const L = this.cur(), s = L && L.slots[i];
+        if (s) from(L.cx + Math.cos(s.a) * this.g.R, L.cy + Math.sin(s.a) * this.g.R);
+        return super.choose(item, i);
+      }
+      onKey(e) {                  // Backspace on the first ring just closes it
+        if (this.isOpen && !this.busy && e.key === "Backspace" && this.levels.length <= 1) { e.preventDefault(); e.stopPropagation(); this.close(); return; }
+        return super.onKey(e);
+      }
+    }
+    const pie = new AppPie({
+      target: o.home, launcher, label: o.label || "Menu", size: o.size || "large", keyboard: false,
+      commands: o.commands, items: o.menu, iconResolver: n => ICONS[n] || "",
+      onOpen: o.onOpen, onClose: o.onClose,
+    });
+    const openPie = () => { const [x, y] = anchor(); pie.open(x, y); };
+
+    // ---- The command list: every command by name ----
+    const list = document.createElement("dialog");
+    list.className = "pp-kit pp-cmds"; list.setAttribute("aria-label", "Commands");
+    list.innerHTML = `<div class="pp-cmds-head"><label class="pp-cmds-search">${icon("search")}<input type="text" role="combobox" aria-autocomplete="list" aria-controls="${uid}-list" aria-expanded="true" aria-label="Search commands" placeholder="Type a command…" autocomplete="off" spellcheck="false" enterkeyhint="go"></label><button type="button" class="pp-cmds-x" aria-label="Close commands">${icon("x")}</button></div>`
+      + `<div class="pp-cmds-list" id="${uid}-list" role="listbox" aria-label="Matching commands"></div>`
+      + `<div class="pp-cmds-foot"><span><span><kbd>↑↓</kbd> Move</span><span><kbd>↵</kbd> Run</span><span><kbd>esc</kbd> Close</span></span><span class="pp-cmds-count" aria-live="polite"></span></div>`;
+    document.body.appendChild(list);
+    const input = list.querySelector("input"), rows = list.querySelector(".pp-cmds-list");
+    let found = [], active = -1;
+    function openCommands() {
+      const ok = mayLeaveAll();   // a window with unsaved changes asks first
+      if (ok !== true) { ok.then(yes => { if (yes) openCommands(); }); return; }
+      pie.close();
+      clearTrail();
+      document.querySelectorAll("dialog[open]").forEach(d => { if (d !== list) d.close(); });
+      input.value = ""; draw();
+      if (!list.open) openWindow(list); else origin = null;
+      input.focus();
+    }
+    function draw() {
+      const words = input.value.toLowerCase().split(/\s+/).filter(Boolean);
+      const top = o.label || "Menu", group = c => c.path[0] || top;
+      found = PandoPie.flatten(o.menu, o.commands).filter(c => {
+        const hay = (V(c.item.label) + " " + c.path.join(" ")).toLowerCase();
+        return words.every(w => hay.includes(w));
+      });
+      const groups = [...new Set(found.map(group))];
+      found = groups.flatMap(g => found.filter(c => group(c) === g));
+      let n = 0;
+      rows.innerHTML = groups.map(g => `<div role="group" aria-label="${esc(g)}"><div class="pp-cmds-group">${esc(g)}</div>` + found.filter(c => group(c) === g).map(c => {
+        const it = c.item, i = n++, off = V(it.disabled), state = "checked" in it ? (V(it.checked) ? "On" : "") : "";
+        const desc = [c.path.slice(1).join(" › "), state].filter(Boolean).join(" · ");
+        const sw = V(it.swatch), glyph = sw ? `<span class="pp-cmds-sw" style="--sw:${esc(sw)}"></span>` : icon(V(it.icon));
+        return `<button type="button" class="pp-cmds-option" role="option" id="${uid}-${i}" tabindex="-1" data-n="${i}"${off ? ' aria-disabled="true"' : ""}>${glyph}<span class="pp-cmds-copy"><span class="pp-cmds-title">${esc(V(it.label))}</span>${desc ? `<span class="pp-cmds-desc">${esc(desc)}</span>` : ""}</span><kbd>↵</kbd></button>`;
+      }).join("") + "</div>").join("") || `<div class="pp-cmds-empty">${icon("search-x")}<strong>Nothing matches</strong><span>Try fewer words.</span></div>`;
+      list.querySelector(".pp-cmds-count").textContent = found.length + (found.length === 1 ? " command" : " commands");
+      move(found.length ? 0 : -1, false);
+    }
+    function move(i, scroll) {
+      const opts = [...rows.querySelectorAll(".pp-cmds-option")];
+      if (!opts.length) { active = -1; input.removeAttribute("aria-activedescendant"); return; }
+      active = (i + opts.length) % opts.length;
+      opts.forEach((b, k) => b.setAttribute("aria-selected", String(k === active)));
+      input.setAttribute("aria-activedescendant", opts[active].id);
+      if (scroll !== false && opts[active].scrollIntoView) opts[active].scrollIntoView({ block: "nearest" });
+    }
+    function runFound(i) {
+      const c = found[i]; if (!c || V(c.item.disabled)) return;
+      const opt = rows.querySelector(`[data-n="${i}"]`), r = opt && opt.getBoundingClientRect();
+      if (r && r.width) from(r.left + 28, r.top + r.height / 2);   // a window it opens grows from the row
+      closeWindow(list);
+      const run = c.item.onSelect || c.item.run;
+      if (run) run(c.item, c.path.concat(V(c.item.label)));
+    }
+    input.addEventListener("input", draw);
+    list.addEventListener("keydown", e => {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); move(active + (e.key === "ArrowDown" ? 1 : -1)); }
+      else if (e.key === "Enter") { e.preventDefault(); runFound(active); }
+    });
+    rows.addEventListener("pointermove", e => { const b = e.target.closest(".pp-cmds-option"); if (b) move(+b.dataset.n, false); });
+    rows.addEventListener("click", e => { const b = e.target.closest(".pp-cmds-option"); if (b) runFound(+b.dataset.n); });
+    list.addEventListener("click", e => { if (e.target === list || e.target.closest(".pp-cmds-x")) closeWindow(list); });
+    list.addEventListener("close", () => setTimeout(backHome, 0));
+
+    // ---- Asking first: a small pie in place of an OK and Cancel box ----
+    // The question sits above the pie. The places never change, so the flick can be learned:
+    // the action to the right, Cancel to the left, and any extra choices (o.more, with place "up" or "down").
+    // The middle is Cancel, so a slip never destroys anything; a harmless question may give the middle to the
+    // action with o.middle = "yes". Enter picks the middle; Esc, Backspace or a tap outside cancels.
+    // For a quarter of a second after it opens it ignores input, so the press that asked can't also answer.
+    // The confirm pie lives in a see-through modal dialog of its own, so it shows above any open window.
+    const askLayer = document.createElement("dialog");
+    askLayer.className = "pp-kit pp-ask-layer"; askLayer.setAttribute("aria-label", "Question");
+    askLayer.addEventListener("cancel", e => e.preventDefault());   // Esc goes to the pie, which cancels
+    document.body.appendChild(askLayer);
+    const askLine = document.createElement("div");
+    askLine.className = "pp-kit pp-ask-line"; askLine.setAttribute("role", "alert"); askLine.hidden = true;
+    askLine.innerHTML = "<strong></strong><span></span>";
+    askLayer.appendChild(askLine);
+    class ConfirmPie extends PandoPie {
+      ask(q) {
+        this.q = q; this.answered = false;
+        const items = [Object.assign({ place: "right" }, q.yes), { label: "Cancel", icon: "x", place: "left", run: () => q.cancel && q.cancel() }];
+        (q.more || []).forEach(m => items.push(m));
+        this.middle = q.middle === "yes" ? items[0] : items[1];
+        this.setItems(items, q.question);
+        askLine.querySelector("strong").textContent = q.question;
+        askLine.querySelector("span").textContent = q.detail || "";
+        if (!askLayer.open) askLayer.showModal();
+        setTimeout(() => { const [x, y] = anchor(); this.open(x, y, "tap"); }, 0);
+      }
+      openRoot(x, y, mode) {
+        super.openRoot(x, y, mode);
+        this.openedAt = performance.now();
+        this.levels[0].slots.forEach(s => { if (s.it && s.it.place in ANGLE) s.a = ANGLE[s.it.place] * Math.PI / 180; });
+        this.render(true);
+      }
+      render(anim) {
+        super.render(anim);
+        const L = this.cur(), g = this.g; if (!L) return;
+        L.slots.forEach((s, i) => { if (s.it && s.it.danger) { const e = this.layer.querySelector(`.pp-item[data-i="${i}"]`); if (e) e.classList.add("pp-danger"); } });
+        askLine.hidden = false;
+        askLine.style.left = L.cx + "px";
+        askLine.style.top = Math.max(askLine.offsetHeight + 10, L.cy - g.R - g.I / 2 - 16) + "px";
+      }
+      setHover(i, force) {
+        super.setHover(i, force);
+        if (i !== -1 || !this.levels.length || !this.middle) return;
+        const c = this.layer.querySelector(".pp-center"); if (!c) return;
+        c.classList.add("pp-ask-middle"); c.classList.toggle("pp-danger", !!this.middle.danger);
+        c.querySelector(".pp-center-icon").innerHTML = SVG_OPEN + ">" + (ICONS[this.middle.icon] || "") + "</svg>";
+        c.querySelector(".pp-center-label").textContent = this.middle.label;
+      }
+      popLevel() { this.choose(this.middle, -1); }
+      choose(item, i) { this.answered = true; super.choose(item, i); }
+      fresh() { return performance.now() - (this.openedAt || 0) < 250; }
+      onDown(e) { if (this.isOpen && this.fresh()) return; return super.onDown(e); }
+      onKey(e) {
+        if (!this.isOpen) return;
+        if (this.fresh() && !this.busy) { e.preventDefault(); e.stopPropagation(); return; }
+        if (!this.busy && e.key === "Backspace") { e.preventDefault(); e.stopPropagation(); this.close(); return; }
+        return super.onKey(e);
+      }
+    }
+    const asker = new ConfirmPie({
+      items: [], size: "normal", keyboard: false, iconResolver: n => ICONS[n] || "",
+      onClose: () => {
+        askLine.hidden = true;
+        if (askLayer.open) askLayer.close();
+        if (asker.q && !asker.answered) { asker.answered = true; if (asker.q.cancel) asker.q.cancel(); }
+      },
+    });
+    askLayer.appendChild(asker.el);
+    // confirm(q) also returns a promise, so code can wait for the person's answer: true once the action has run
+    // (or what its run returned, when that isn't undefined), false for Cancel, or the label of an extra choice.
+    function confirm(q) {
+      pie.close(); if (list.open) list.close();
+      if (asker.q && !asker.answered) { asker.answered = true; if (asker.q.cancel) asker.q.cancel(); }   // a new question cancels an open one
+      return new Promise(resolve => {
+        const answer = (item, result) => async (...a) => {
+          let r; try { r = item && item.run ? await item.run(...a) : undefined; } finally { resolve(r === undefined ? result : r); }
+        };
+        asker.ask(Object.assign({}, q, {
+          yes: Object.assign({}, q.yes, { run: answer(q.yes, true) }),
+          more: (q.more || []).map(m => Object.assign({}, m, { run: answer(m, V(m.label)) })),
+          cancel: () => { try { if (q.cancel) q.cancel(); } finally { resolve(false); } },
+        }));
+      });
+    }
+
+    // ---- Keys ----
+    // ⌘K / Ctrl+K opens the pie; again, the command list; again, closes it.
+    // With the pie open, a letter runs the slice whose name starts with it. When two share a letter,
+    // both flash and the first runs. Space and o.keys work on the home screen when nobody is typing.
+    let letterTimer = 0;
+    addEventListener("keydown", e => {
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        if (asker.isOpen || asker.busy) return;
+        if (list.open) { closeWindow(list); return; }
+        if (pie.isOpen) { const L = pie.cur(); if (L) from(L.cx, L.cy); openCommands(); return; }
+        const home = () => { clearTrail(); document.querySelectorAll("dialog[open]").forEach(d => d.close()); openPie(); };
+        const ok = mayLeaveAll();   // a window with unsaved changes asks first
+        if (ok === true) home(); else ok.then(yes => { if (yes) home(); });
+        return;
+      }
+      if (pie.isOpen && !pie.busy && !mod && !e.altKey && /^[a-z]$/i.test(e.key)) {
+        const L = pie.cur(), letter = e.key.toLowerCase(), hits = [];
+        if (L) L.slots.forEach((s, i) => {
+          if (s.back || !s.it || V(s.it.disabled)) return;
+          if (String(V(s.it.label) || "").toLowerCase().startsWith(letter)) hits.push(i);
+        });
+        if (!hits.length) return;
+        e.preventDefault();
+        if (hits.length === 1) { pie.activate(hits[0]); return; }
+        if (letterTimer) return;
+        hits.forEach(i => { const b = pie.layer.querySelector(`.pp-item[data-i="${i}"]`); if (b) b.classList.add("pp-letter"); });
+        pie.setHover(hits[0]);
+        letterTimer = setTimeout(() => { letterTimer = 0; if (pie.isOpen && !pie.busy && pie.cur() === L) pie.activate(hits[0]); }, 280);
+        return;
+      }
+      if (e.defaultPrevented || pie.isOpen || pie.busy || asker.isOpen || asker.busy || mod || e.altKey) return;
+      if (document.querySelector("dialog[open]")) return;
+      if (e.target.closest && e.target.closest("input,textarea,select,[contenteditable]")) return;
+      if (e.code === "Space") { if (e.target !== launcher) { e.preventDefault(); openPie(); } return; }
+      const fn = o.keys && o.keys[e.key.toLowerCase()];
+      if (fn) { e.preventDefault(); fn(); }
+    });
+
+    // ---- Commands from code: for scripts, tests and AI agents ----
+    // commands() lists every command, in the menu or not, as plain data. run(id, args) runs one the way
+    // a slice or the command list would: the pie and the command list close first, and args (best as one
+    // object, like { id }) go to the command's run after (item, path). It returns what run returns (often a
+    // promise), or false for a greyed-out one. A command that destroys data still asks first with confirm,
+    // so code can't skip the question; its promise settles once a person has answered.
+    const pathOf = id => { const c = PandoPie.flatten(o.menu, o.commands).find(c => c.id === id); return c ? c.path : null; };
+    function commands() {
+      return Object.keys(o.commands || {}).map(id => {
+        const it = o.commands[id], path = pathOf(id);
+        const c = { id, label: V(it.label), path: path || [], inMenu: !!path, disabled: !!V(it.disabled) };
+        if ("checked" in it) c.checked = !!V(it.checked);
+        if (it.args) c.args = it.args;     // what to pass, e.g. "{ id }", for code and agents to read
+        if (it.asks) c.asks = true;        // it asks a person first with confirm, so the result waits for their answer
+        return c;
+      });
+    }
+    function run(id, ...args) {
+      const it = o.commands && o.commands[id];
+      if (!it) throw new Error("PandoPie: no command called " + id);
+      if (V(it.disabled)) return false;
+      pie.close();
+      if (list.open) closeWindow(list);
+      const fn = it.onSelect || it.run;
+      return fn ? fn(it, (pathOf(id) || []).concat(V(it.label)), ...args) : false;
+    }
+
+    const trailNow = () => trail.map(t => t.d);
+    return { pie, confirm, openPie, openCommands, openWindow, closeWindow, show, back, trail: trailNow, icon, commands, run };
+  };
+})();
+</script>
+<!-- ============================== PandoPie: copy as-is (end) ============================== -->
+
+<!-- ============================== Your app: replace this (start) ============================== -->
+<script>/* Contacts: the example app. Contacts and settings are kept in IndexedDB. */
+(function () {
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+// ---- Icons: name -> the inside of a 24x24 SVG, from Lucide (ISC licence). Add the ones your commands use. ----
+const ICONS = {
+  "list": "<path d=\"M3 12h.01\" /><path d=\"M3 18h.01\" /><path d=\"M3 6h.01\" /><path d=\"M8 12h13\" /><path d=\"M8 18h13\" /><path d=\"M8 6h13\" />",
+  "plus": "<path d=\"M5 12h14\" /><path d=\"M12 5v14\" />",
+  "search": "<circle cx=\"11\" cy=\"11\" r=\"8\" /><path d=\"m21 21-4.3-4.3\" />",
+  "search-x": "<path d=\"m13.5 8.5-5 5\" /><path d=\"m8.5 8.5 5 5\" /><circle cx=\"11\" cy=\"11\" r=\"8\" /><path d=\"m21 21-4.3-4.3\" />",
+  "palette": "<circle cx=\"13.5\" cy=\"6.5\" r=\".5\" fill=\"currentColor\" /><circle cx=\"17.5\" cy=\"10.5\" r=\".5\" fill=\"currentColor\" /><circle cx=\"8.5\" cy=\"7.5\" r=\".5\" fill=\"currentColor\" /><circle cx=\"6.5\" cy=\"12.5\" r=\".5\" fill=\"currentColor\" /><path d=\"M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z\" />",
+  "sun": "<circle cx=\"12\" cy=\"12\" r=\"4\" /><path d=\"M12 2v2\" /><path d=\"M12 20v2\" /><path d=\"m4.93 4.93 1.41 1.41\" /><path d=\"m17.66 17.66 1.41 1.41\" /><path d=\"M2 12h2\" /><path d=\"M20 12h2\" /><path d=\"m6.34 17.66-1.41 1.41\" /><path d=\"m19.07 4.93-1.41 1.41\" />",
+  "moon": "<path d=\"M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z\" />",
+  "monitor": "<rect width=\"20\" height=\"14\" x=\"2\" y=\"3\" rx=\"2\" /><line x1=\"8\" x2=\"16\" y1=\"21\" y2=\"21\" /><line x1=\"12\" x2=\"12\" y1=\"17\" y2=\"21\" />",
+  "droplet": "<path d=\"M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z\" />",
+  "circle-help": "<circle cx=\"12\" cy=\"12\" r=\"10\" /><path d=\"M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3\" /><path d=\"M12 17h.01\" />",
+  "info": "<circle cx=\"12\" cy=\"12\" r=\"10\" /><path d=\"M12 16v-4\" /><path d=\"M12 8h.01\" />",
+  "pencil": "<path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\" /><path d=\"m15 5 4 4\" />",
+  "trash-2": "<path d=\"M3 6h18\" /><path d=\"M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6\" /><path d=\"M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2\" /><line x1=\"10\" x2=\"10\" y1=\"11\" y2=\"17\" /><line x1=\"14\" x2=\"14\" y1=\"11\" y2=\"17\" />",
+  "check": "<path d=\"M20 6 9 17l-5-5\" />",
+  "chevron-down": "<path d=\"m6 9 6 6 6-6\" />",
+  "x": "<path d=\"M18 6 6 18\" /><path d=\"m6 6 12 12\" />",
+  "arrow-left": "<path d=\"m12 19-7-7 7-7\" /><path d=\"M19 12H5\" />",
+  "chevron-left": "<path d=\"m15 18-6-6 6-6\" />",
+};
+const icon = (n, cls) => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"' + (cls ? ` class="${cls}"` : "") + ">" + (ICONS[n] || "") + "</svg>";
+document.querySelectorAll("[data-icon]").forEach(e => { e.innerHTML = icon(e.dataset.icon); });
+document.documentElement.classList.toggle("mac", /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent));
+
+// ---- Sample data. All made up: 555-01xx numbers and example.com addresses are kept for examples. ----
+const SAMPLES = [
+  { first: "Amara", last: "Okafor", company: "Okafor Design Studio", phone: "+1 555-0101", email: "amara@example.com", notes: "Designed the new shop sign. Prefers email." },
+  { first: "Ben", last: "Tremblay", company: "Tremblay Plumbing", phone: "+1 555-0102", email: "ben@tremblay.example.com", notes: "Fixed the kitchen tap in March. Call before 8 am." },
+  { first: "Wei", last: "Chen", company: "Lakeview Dental", phone: "+1 555-0103", email: "front.desk@lakeview.example.com", notes: "Cleaning every six months." },
+  { first: "Elena", last: "Petrova", company: "", phone: "+1 555-0105", email: "elena.p@example.com", notes: "Birthday on 14 July. Loves gardening." },
+  { first: "Fatima", last: "Haddad", company: "Riverton Public Library", phone: "+1 555-0106", email: "fhaddad@library.example.com", notes: "Runs the Thursday book club." },
+  { first: "Kenji", last: "Nakamura", company: "Nakamura Bikes", phone: "+1 555-0107", email: "kenji@nakamurabikes.example.com", notes: "Spring tune-up booked every April." },
+];
+const newId = () => "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+// ---- Storage: IndexedDB, with a time limit on each step. Some pages shown inside another page (Claude's artifact
+// viewer is one) never answer IndexedDB, so the contacts are then held in memory for the visit, and the page says so. ----
+const DB_NAME = "pandopie-template-contacts";   // give your app its own name
+const store = (() => {
+  let db = null, mode = "memory";
+  const mem = { contacts: new Map(), meta: new Map() };
+  const req = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  const limit = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("timed out")), ms))]);
+  const os = (name, m) => db.transaction(name, m).objectStore(name);
+  const copy = o => o && JSON.parse(JSON.stringify(o));
+  return {
+    get mode() { return mode; },
+    async open() {
+      try {
+        if (typeof indexedDB === "undefined" || !indexedDB) throw new Error("no IndexedDB");
+        const r = indexedDB.open(DB_NAME, 1);
+        r.onupgradeneeded = () => {
+          r.result.createObjectStore("contacts", { keyPath: "id" });
+          r.result.createObjectStore("meta", { keyPath: "key" });
+        };
+        db = await limit(req(r), 2000);
+        await limit(req(os("contacts", "readonly").count()), 2000);   // check it really answers
+        mode = "indexeddb";
+      } catch (e) { db = null; mode = "memory"; }
+      return mode;
+    },
+    all: () => db ? limit(req(os("contacts", "readonly").getAll()), 3000) : Promise.resolve([...mem.contacts.values()].map(copy)),
+    put: c => db ? limit(req(os("contacts", "readwrite").put(copy(c))), 3000) : Promise.resolve(mem.contacts.set(c.id, copy(c))),
+    del: id => db ? limit(req(os("contacts", "readwrite").delete(id)), 3000) : Promise.resolve(mem.contacts.delete(id)),
+    async getMeta(key) {
+      if (!db) return mem.meta.get(key);
+      const r = await limit(req(os("meta", "readonly").get(key)), 3000);
+      return r ? r.value : undefined;
+    },
+    setMeta: (key, value) => db ? limit(req(os("meta", "readwrite").put({ key, value: copy(value) })), 3000) : Promise.resolve(mem.meta.set(key, copy(value))),
+  };
+})();
+
+// ---- Contacts in memory, kept in step with the store ----
+let contacts = [];
+const nameOf = c => [c.first, c.last].filter(Boolean).join(" ") || c.company || "No name";
+const sortKey = c => ((c.last || c.first || c.company || "") + " " + (c.first || "")).toLocaleLowerCase();
+const sorted = list => list.slice().sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
+const byId = id => contacts.find(c => c.id === id);
+async function save(c) {
+  c.updated = Date.now();
+  const i = contacts.findIndex(x => x.id === c.id);
+  if (i < 0) contacts.push(c); else contacts[i] = c;
+  try { await store.put(c); } catch (e) { toast("Couldn't save", "The browser didn't save the change. It shows until you close the page.", null, true); }
+}
+async function remove(id) {
+  contacts = contacts.filter(c => c.id !== id);
+  try { await store.del(id); } catch (e) {}
+}
+
+// ---- Settings: the look ----
+const LOOKS = [["light", "Light", "sun"], ["dark", "Dark", "moon"], ["system", "System", "monitor"]];
+const ACCENTS = [["aspen", "Aspen", "#795909"], ["forest", "Forest", "#356549"], ["ocean", "Ocean", "#315e92"], ["plum", "Plum", "#78528b"]];
+const cfg = { appearance: "system", accent: "aspen" };
+const darkMq = matchMedia("(prefers-color-scheme: dark)");
+function applyLook() {
+  const r = document.documentElement, a = cfg.appearance, dark = a === "dark" || (a === "system" && darkMq.matches);
+  r.dataset.theme = dark ? "dark" : "light";
+  document.body.classList.toggle("dark", dark);
+  document.body.classList.toggle("light", !dark);
+  if (cfg.accent === "aspen") delete r.dataset.accent; else r.dataset.accent = cfg.accent;
+  $('meta[name="theme-color"]').content = getComputedStyle(document.body).backgroundColor || "#f7f6f2";
+}
+function setCfg(o) { Object.assign(cfg, o); applyLook(); store.setMeta("settings", cfg).catch(() => {}); }
+darkMq.addEventListener("change", applyLook);
+
+// ---- Windows: each one opens over the last, and Back (the arrow, Esc, or the browser's or phone's back)
+// steps back along the way you came. enter() redraws a window when Back brings it into view again. ----
+const launcher = $("#launcher");
+function show(sel, opts) {
+  app.pie.close(); closeToast();
+  return app.show($(sel), opts);
+}
+document.querySelectorAll("dialog").forEach(d => {
+  d.addEventListener("click", e => { if (e.target === d || e.target.closest("[data-close]")) app.closeWindow(d); });
+});
+
+// A list of contacts: tap a row to open it. Searched words are marked.
+function rowsHtml(list, words) {
+  const mark = s => {
+    const low = s.toLowerCase(), hit = new Array(s.length).fill(false);
+    for (const w of words || []) for (let i = low.indexOf(w); i >= 0; i = low.indexOf(w, i + 1)) hit.fill(true, i, i + w.length);
+    let out = "", i = 0;
+    while (i < s.length) { let j = i; while (j < s.length && hit[j] === hit[i]) j++; out += hit[i] ? `<mark>${esc(s.slice(i, j))}</mark>` : esc(s.slice(i, j)); i = j; }
+    return out;
+  };
+  return list.map(c => {
+    const sub = [c.company, c.phone || c.email].filter(Boolean).join(" · ");
+    return `<li><button type="button" class="row" data-id="${esc(c.id)}"><span class="row-copy"><span class="row-name">${mark(nameOf(c))}</span>${sub ? `<span class="row-sub">${mark(sub)}</span>` : ""}</span>${icon("chevron-down", "go")}</button></li>`;
+  }).join("");
+}
+// Tapping a row runs the "open" command, like every other action.
+document.addEventListener("click", e => { const b = e.target.closest(".row"); if (b) app.run("open", { id: b.dataset.id }); });
+
+// ---- Contacts as data: what the "find", "get" and "save" commands work with ----
+const copy = c => c ? JSON.parse(JSON.stringify(c)) : null;   // code gets copies, never the app's own objects
+const wordsOf = text => String(text || "").toLowerCase().split(/\s+/).filter(Boolean);
+function findContacts(text) {
+  const words = wordsOf(text);
+  const hay = c => [c.first, c.last, c.company, c.phone, c.email, c.notes].join(" ").toLowerCase();
+  return sorted(contacts.filter(c => words.every(w => hay(c).includes(w))));
+}
+const FIELDS = ["first", "last", "company", "phone", "email", "notes"];
+function problem(c) {
+  if (!c.first && !c.last && !c.company) return { field: "first", error: "Give a name or a company, so you can find this contact again." };
+  if (c.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email)) return { field: "email", error: "That email address doesn't look complete." };
+  return null;
+}
+// Add a contact, or change one when args has an id. Only the fields given change.
+// Saving from the New or Edit window then shows the contact; from code, the screen stays as it is.
+async function saveContact(a) {
+  a = a || {};
+  const old = a.id ? byId(a.id) : null;
+  if (a.id && !old) return { ok: false, error: "There's no contact with that id." };
+  const v = {}; FIELDS.forEach(f => { if (f in a) v[f] = String(a[f] == null ? "" : a[f]).trim(); });
+  const c = Object.assign({}, old || { id: newId() }, v);
+  const bad = problem(c); if (bad) return Object.assign({ ok: false }, bad);
+  await save(c);
+  const top = app.trail().slice(-1)[0];
+  if (formSaving) openContact(c.id, true);   // saved from the form: back to the contact, showing the change
+  else if (top === $("#viewDlg") && viewing === c.id) drawContact(c.id);   // from code: redraw, never leave the form
+  toast(old ? "Saved" : "Added", nameOf(c) + (old ? " is up to date." : " is in your contacts."));
+  return { ok: true, id: c.id, added: !old, contact: copy(c) };
+}
+
+// ---- Contacts: the whole list ----
+function drawList() {
+  const list = sorted(contacts);
+  $("#listRows").innerHTML = rowsHtml(list) || `<li class="empty">No contacts yet. Choose New in the pie to add one.</li>`;
+  $("#listCount").textContent = `${list.length} contact${list.length === 1 ? "" : "s"}`;
+  return list.length;
+}
+function openList() { const n = drawList(); show("#listDlg", { enter: drawList }); return n; }
+
+// ---- Search ----
+const findInput = $("#findInput");
+function openSearch(text) { findInput.value = text || ""; drawFind(); show("#searchDlg", { enter: drawFind }); findInput.focus(); return findContacts(text).length; }
+function drawFind() {
+  const words = wordsOf(findInput.value), hits = findContacts(findInput.value);
+  $("#findRows").innerHTML = rowsHtml(hits, words) || `<li class="empty">${icon("search-x")}Nothing matches. Try fewer words.</li>`;
+  $("#findCount").textContent = words.length ? `${hits.length} match${hits.length === 1 ? "" : "es"}` : `${hits.length} contact${hits.length === 1 ? "" : "s"}`;
+}
+findInput.addEventListener("input", drawFind);   // typing only redraws the list; picking a row is the "open" command
+findInput.addEventListener("keydown", e => { if (e.key === "Enter") { const first = $("#findRows .row"); if (first) { e.preventDefault(); first.click(); } } });
+
+// ---- One contact ----
+let viewing = null;
+// replace: show it in place of the window on top (after saving a new contact), so Back doesn't go to the form.
+function openContact(id, replace) {
+  if (!drawContact(id)) return false;
+  show("#viewDlg", { enter: () => drawContact(id), replace });
+  return true;
+}
+function drawContact(id) {
+  const c = byId(id); if (!c) return false;
+  viewing = id;
+  $("#viewName").textContent = nameOf(c);
+  const sub = $("#viewCompany"); sub.textContent = (c.first || c.last) ? c.company || "" : ""; sub.hidden = !sub.textContent;
+  const tel = (c.phone || "").replace(/[^\d+]/g, "");
+  const facts = [
+    ["Phone", c.phone && (tel ? `<a href="tel:${esc(tel)}">${esc(c.phone)}</a>` : esc(c.phone))],
+    ["Email", c.email && `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`],
+    ["Notes", c.notes && esc(c.notes).replace(/\n/g, "<br>")],
+  ].filter(f => f[1]);
+  $("#viewFacts").innerHTML = facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("") || `<dt>Details</dt><dd class="muted">None yet. Tap Edit to add some.</dd>`;
+  return true;
+}
+// The Edit and Delete buttons run the "edit" and "delete" commands, the same ones code and agents run.
+$("#viewEdit").addEventListener("click", () => app.run("edit"));
+$("#viewDelete").addEventListener("click", () => app.run("delete"));
+// Delete asks first with the confirm pie: Delete on the right, Cancel on the left and in the middle.
+// It pops up over the contact; Cancel, Esc or a tap outside leaves the contact showing.
+// From code it asks too, and the promise it returns settles with the person's answer:
+// true once the contact is deleted, false if they cancelled. Only a person can answer.
+function askDelete(id) {
+  const c = byId(id); if (!c) return Promise.resolve(false);
+  return app.confirm({
+    question: `Delete ${nameOf(c)}?`, detail: "You can undo it for a few seconds afterwards.",
+    yes: { label: "Delete", icon: "trash-2", danger: true, run: async () => {
+      await remove(c.id);
+      if (viewing === c.id) app.closeWindow($("#viewDlg"));
+      toast("Deleted", nameOf(c) + " is gone.", async () => { await save(c); toast("Back again", nameOf(c) + " is in your contacts."); });
+    } },
+  });
+}
+
+// ---- New and Edit: the window fills the form; Save runs the "save" command ----
+const form = $("#editForm");
+let editing = null;
+function openEdit(id, fill) {
+  const c = id ? byId(id) : null;
+  if (id && !c) return false;
+  editing = c ? c.id : null;
+  $("#editTitle").textContent = c ? "Edit " + (c.first || nameOf(c)) : "New contact";
+  FIELDS.forEach(f => { form.elements[f].value = c ? c[f] || "" : (fill && fill[f]) || ""; });
+  $("#editError").hidden = true;
+  snapshot = formValues();
+  show("#editDlg", { leave: leaveEdit });
+  form.elements.first.focus();
+  return true;
+}
+// Back (the arrow in the top bar, Esc, or the browser's or phone's back) with unsaved changes asks first.
+let snapshot = "", formSaving = false;
+const formValues = () => FIELDS.map(f => form.elements[f].value.trim()).join("\u0000");
+function leaveEdit() {
+  if (formValues() === snapshot) return true;
+  return app.confirm({
+    question: "Discard your changes?", detail: "What you typed in this contact hasn't been saved.",
+    yes: { label: "Discard", icon: "trash-2", danger: true },
+  });
+}
+form.addEventListener("submit", async e => {
+  e.preventDefault();
+  const v = editing ? { id: editing } : {};
+  FIELDS.forEach(f => { v[f] = form.elements[f].value; });
+  const before = snapshot; snapshot = formValues();   // saving isn't leaving with unsaved changes
+  formSaving = true;
+  let r; try { r = await app.run("save", v); } finally { formSaving = false; }
+  if (r && !r.ok) {
+    snapshot = before;
+    const err = $("#editError"); err.textContent = r.error; err.hidden = false;
+    if (r.field && form.elements[r.field]) form.elements[r.field].focus();
+  }
+});
+
+// ---- Commands, and the menu ----
+// Every action is a command. The pie, the command list, keys, buttons, rows and code all run them the same way,
+// with app.run(id, args). args is one object, like { id }; a bare id string works too. Each command returns
+// a result (or a promise of one), so code can tell what happened. `args` says what to pass, for people and
+// agents reading app.commands(). Clockwise from the top: Contacts, New, Search, Appearance (at the bottom), Help, About.
+const idOf = a => typeof a === "string" ? a : a && a.id;
+const commands = {
+  list: { label: "Contacts", icon: "list", run: () => openList() },
+  new: { label: "New", icon: "plus", args: "optional { first, last, company, phone, email, notes } to fill in", run: (it, path, a) => openEdit(null, a) },
+  search: { label: "Search", icon: "search", args: "optional { text }", run: (it, path, a) => openSearch(a && a.text) },
+  help: { label: "Help", icon: "circle-help", run: () => !!show("#helpDlg") },
+  about: { label: "About", icon: "info", run: () => !!show("#aboutDlg") },
+  // Not in the menu: they act on one contact, the one on screen unless an id is given.
+  open: { label: "Open contact", icon: "list", args: "{ id }", run: (it, path, a) => openContact(idOf(a)) },
+  edit: { label: "Edit contact", icon: "pencil", args: "{ id }, or the contact on screen", run: (it, path, a) => openEdit(idOf(a) || viewing) },
+  delete: { label: "Delete contact", icon: "trash-2", asks: true, args: "{ id }, or the contact on screen", run: (it, path, a) => askDelete(idOf(a) || viewing) },
+  // Not in the menu, and nothing opens: they read or change the contacts and return plain copies.
+  find: { label: "Find contacts", icon: "search", args: "optional { text }; returns the matching contacts, all of them with no text", run: (it, path, a) => findContacts(a && a.text).map(copy) },
+  get: { label: "Get contact", icon: "list", args: "{ id }; returns the contact, or null", run: (it, path, a) => copy(byId(idOf(a))) },
+  save: { label: "Save contact", icon: "check", args: "{ id?, first, last, company, phone, email, notes }: no id adds one; returns { ok, id, added, contact } or { ok: false, field, error }", run: (it, path, a) => saveContact(a) },
+  // Not in the menu: steps back one window, like the back arrow, Esc or the browser's back.
+  back: { label: "Back", icon: "arrow-left", disabled: () => !app.trail().length, run: () => app.back() },
+};
+for (const [k, label, ic] of LOOKS) commands["look-" + k] = { label, icon: ic, checked: () => cfg.appearance === k, run: () => { setCfg({ appearance: k }); return true; } };
+for (const [k, label, hex] of ACCENTS) commands["accent-" + k] = { label, swatch: hex, checked: () => cfg.accent === k, run: () => { setCfg({ accent: k }); return true; } };
+const menu = [
+  "list", "new", "search",
+  { label: "Appearance", icon: "palette", children: [...LOOKS.map(l => "look-" + l[0]), { label: "Accent", icon: "droplet", children: ACCENTS.map(a => "accent-" + a[0]) }] },
+  "help", "about",
+];
+const app = PandoPieApp({
+  home: "#home", launcher, label: "Contacts", commands, menu, icons: ICONS,
+  keys: { n: () => app.run("new"), "/": () => app.run("search"), l: () => app.run("list") },
+  onOpen: () => closeToast(),
+});
+window.app = app;   // so a script or an AI agent driving the page can call app.commands() and app.run(id, args)
+
+// ---- A short note after an action, with an optional Undo ----
+const toastEl = $("#toast"); let toastTimer = 0;
+function toast(title, text, onUndo, warn) {
+  const host = document.querySelector("dialog[open]") || document.body;   // an open dialog sits above the page
+  if (toastEl.parentNode !== host) host.appendChild(toastEl);
+  toastEl.innerHTML = `<span class="toast-icon${warn ? " warn" : ""}">${icon(warn ? "info" : "check")}</span><div><strong>${esc(title)}</strong><p>${esc(text)}</p></div>` + (onUndo ? `<button type="button">Undo</button>` : "");
+  const b = toastEl.querySelector("button"); if (b) b.addEventListener("click", () => { closeToast(); onUndo(); });
+  toastEl.classList.add("in");
+  clearTimeout(toastTimer); toastTimer = setTimeout(closeToast, onUndo || warn ? 6000 : 2400);
+}
+function closeToast() { toastEl.classList.remove("in"); }
+
+// ---- Start ----
+$("#aboutVersion").textContent = "Uses PandoPie " + PandoPie.version;
+(async () => {
+  applyLook();
+  const mode = await store.open();
+  try { Object.assign(cfg, await store.getMeta("settings") || {}); } catch (e) {}
+  applyLook();
+  try { contacts = await store.all(); } catch (e) { contacts = []; }
+  let seeded = false;
+  try { seeded = !!await store.getMeta("seeded"); } catch (e) {}
+  if (!contacts.length && !seeded) {
+    for (const [i, s] of SAMPLES.entries()) await save(Object.assign({ id: "sample-" + (i + 1) }, s));
+    try { await store.setMeta("seeded", true); } catch (e) {}
+  }
+  if (mode !== "indexeddb") {
+    $("#aboutStore").textContent = "This browser, or the page this is shown inside, didn't let the page use IndexedDB, so your contacts are held in memory and last until you close the page. Opened on its own, the page keeps them in IndexedDB. Nothing is sent anywhere.";
+    toast("Not saving here", "This view doesn't allow IndexedDB, so changes last until you close the page.", null, true);
+  }
+  launcher.focus({ preventScroll: true });
+})();
+})();
+</script>
+<!-- ============================== Your app: replace this (end) ============================== -->
+
+<!-- ============================== Your app: logo (start) ============================== -->
+<style>/* The PandoBase leaf, used by .logo. Replace it with your own picture. */
+:root { --logo: url("data:image/png;base64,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"); }
+</style>
+<!-- ============================== Your app: logo (end) ============================== -->
+</body>
+</html>
