@@ -27,7 +27,9 @@ The menu is data. Write each command once, then say where it sits:
 ```js
 const commands = {
   add:    { label: "New",    icon: "plus",   run: () => openEdit() },
-  search: { label: "Search", icon: "search", run: openSearch },
+  search: { label: "Search", icon: "search", run: (it, path, a) => openSearch(a && a.text),
+            description: "Show Search, with text already typed if given",
+            input: { type: "object", properties: { text: { type: "string" } }, additionalProperties: false } },
   dark:   { label: "Dark",   icon: "moon",   checked: () => isDark(), run: setDark },
 };
 const menu = ["add", "search", { label: "Appearance", icon: "palette", children: ["dark"] }];
@@ -39,7 +41,7 @@ const app = PandoPieApp({
 ```
 
 - A menu entry is a command id, or a group `{ label, icon, children }` that opens an inner ring. `children` may be a function, called each time the ring opens.
-- Command fields: `label`, `icon` (a name in `icons`, or SVG markup), `run(item, path, args)`, `checked`, `disabled`, `swatch` (a CSS colour), and for code `args` (a note on what to pass) and `asks` (it asks a person first). `label`, `icon`, `checked`, `disabled` and `swatch` may be functions, read each time a ring opens.
+- Command fields: `label`, `icon` (a name in `icons`, or SVG markup), `run(item, path, args)`, `checked`, `disabled`, `swatch` (a CSS colour), and for code and agents `description` (a sentence on what it does and returns), `input` (a JSON Schema object for args), `asks` (it asks a person first) and `readOnly` (it changes nothing). The older `args`, a note on what to pass, still works as a description. `label`, `icon`, `checked`, `disabled` and `swatch` may be functions, read each time a ring opens.
 - The same commands fill the command list, so every one can also be found by name.
 - `app.confirm({ question, detail, yes: { label, icon, danger: true, run }, cancel })` asks first, with a small pie, and returns a promise of the answer. It shows above everything, open windows included.
 - `app.pie` is the PandoPie itself. `app.openPie()` and `app.openCommands()` open the pie and the command list.
@@ -49,8 +51,11 @@ const app = PandoPieApp({
 
 Every action is a command, so people, scripts, tests and AI agents all go through one door: `app.run(id, args)`. The pie, the command list, keys, buttons and list rows run commands that way too, so there is one way to do each thing and no clicking is needed.
 
-- `app.commands()` lists every command, in the menu or not: `{ id, label, path, inMenu, disabled, checked, args, asks }`. `args` says what to pass; `asks: true` means a person is asked first.
+- `app.commands()` lists every command, in the menu or not: `{ id, label, path, inMenu, disabled, checked, asks, readOnly, description, input }`. `input` is a JSON Schema object for args (an empty object schema when the command takes none); `asks: true` means a person is asked first.
+- `app.tools()` gives the same commands in the shape AI tools take as-is, the shape of an MCP tool definition: `{ name, description, inputSchema, annotations: { title, readOnlyHint, destructiveHint } }`. Hand it to an agent, or to an MCP server, unchanged.
 - `app.run(id, args)` runs one as a slice would. Pass one object, like `{ id }`; it reaches the command as `run(item, path, args)`. It returns what `run` returns, or `false` for a greyed-out command, and throws for an unknown id.
+- Before running, `app.run` checks args against the command's `input`: types, `required`, `additionalProperties: false`, `enum`, `pattern`, `format` (email, date, uri), lengths and ranges. Args that don't fit return `{ ok: false, error, field }` and the command doesn't run. `app.check(id, args)` does the check alone. A property's `errorMessage` replaces the standard message, so the error can be shown to a person. Commands without `input` aren't checked.
+- Experimental: where the browser offers WebMCP (`navigator.modelContext`, a proposed standard for a page to offer tools to an AI agent), the commands are offered there as tools that run through `app.run`. Pass `webmcp: false` to `PandoPieApp` to turn it off.
 - Make each `run` return a result, or a promise of one, so the caller can tell what happened: `true`/`false`, the data asked for, or `{ ok: false, error }`.
 - A command can stay out of the menu and still be run from code. Keep reading and saving data in commands that open nothing, so an agent never has to fill in a form.
 - `app.confirm(...)` returns a promise: `true` once the action has run, `false` for Cancel. Commands that destroy data still ask with it, even from code, and only a person can answer; the caller waits for the answer.
@@ -60,7 +65,7 @@ Every action is a command, so people, scripts, tests and AI agents all go throug
   - `app.run("save", { first, last, company, phone, email, notes })` adds a contact; with an `id` it changes only the fields given. It returns `{ ok, id, added, contact }`, or `{ ok: false, field, error }`.
   - `app.run("open" | "edit" | "delete", { id })` act on one contact, or the one on screen when no id is given. `await app.run("delete", { id })` is `true` once it's deleted and `false` if the person cancelled.
 - A bare id string works in place of `{ id }`. A new question cancels one that is still open, and that one's promise settles with `false`.
-- An AI agent driving the page: call `app.commands()` first to see what exists and what each command takes, then use `app.run`. Don't click, type into the windows or answer the confirm pie yourself. When a command asks, tell the person and wait for the promise.
+- An AI agent driving the page: call `app.tools()` (or `app.commands()`) first to see what exists and what each command takes, then use `app.run`. Don't click, type into the windows or answer the confirm pie yourself. When a command asks, tell the person and wait for the promise.
 
 ## Windows and Back
 
@@ -1036,7 +1041,8 @@ dialog.max > header > nav { min-inline-size: 0; }
    - icons: { name: inner SVG markup of a 24x24 icon }, for icons given by name.
    - keys: { key: function } single-key shortcuts on the home screen, when no pie, dialog or text field has them.
    Returns { pie, confirm(o) -> Promise, openPie(), openCommands(), openWindow(dialog, done), closeWindow(dialog),
-     show(dialog, { enter, replace, leave }), back(), trail(), icon(name), commands(), run(id, args) }. */
+     show(dialog, { enter, replace, leave }), back(), trail(), icon(name), commands(), tools(), check(id, args), run(id, args) }.
+   - webmcp: false keeps the commands from being offered to a browser's AI agent (experimental, see the end). */
 const PandoPieApp = (() => {
   "use strict";
   const KIT_ICONS = {
@@ -1052,6 +1058,48 @@ const PandoPieApp = (() => {
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const el = x => typeof x === "string" ? document.querySelector(x) : x || null;
   let made = 0;
+
+  // ---- Inputs as data: a command's `input` is a JSON Schema object, the format AI tools use ----
+  // checkInput(schema, value) returns null when the value fits, or { ok: false, error, field } when it doesn't.
+  // It knows the common keywords: type, properties, required, additionalProperties, enum, const, minLength,
+  // maxLength, minimum, maximum, pattern, format (email, date, uri) and items. A property's `errorMessage`
+  // replaces the standard message, so the error can be shown to a person as it is.
+  const TYPES = {
+    string: v => typeof v === "string", number: v => typeof v === "number" && isFinite(v), integer: v => Number.isInteger(v),
+    boolean: v => typeof v === "boolean", object: v => !!v && typeof v === "object" && !Array.isArray(v), array: v => Array.isArray(v), null: v => v === null,
+  };
+  const TYPE_NAMES = { string: "text", number: "a number", integer: "a whole number", boolean: "true or false", object: "an object", array: "a list", null: "null" };
+  const FORMATS = { email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/, date: /^\d{4}-\d{2}-\d{2}$/, uri: /^[a-z][a-z0-9+.-]*:\S+$/i };
+  function checkInput(s, v, at) {
+    if (!s || typeof s !== "object") return null;
+    const name = at || "The input";
+    const bad = error => ({ ok: false, error: s.errorMessage || error, field: at || undefined });
+    if (s.type) { const ts = [].concat(s.type); if (!ts.some(t => TYPES[t] && TYPES[t](v))) return bad(`${name} should be ${ts.map(t => TYPE_NAMES[t] || t).join(" or ")}.`); }
+    if (s.enum && !s.enum.some(e => e === v)) return bad(`${name} should be one of: ${s.enum.join(", ")}.`);
+    if ("const" in s && s.const !== v) return bad(`${name} should be ${JSON.stringify(s.const)}.`);
+    if (typeof v === "string") {
+      if (s.minLength != null && v.length < s.minLength) return bad(`${name} should be at least ${s.minLength} characters.`);
+      if (s.maxLength != null && v.length > s.maxLength) return bad(`${name} should be at most ${s.maxLength} characters.`);
+      if (s.pattern && !new RegExp(s.pattern, "u").test(v)) return bad(`${name} isn't in the expected form.`);
+      if (s.format && FORMATS[s.format] && !FORMATS[s.format].test(v)) return bad(`${name} should be a valid ${s.format}.`);
+    }
+    if (typeof v === "number") {
+      if (s.minimum != null && v < s.minimum) return bad(`${name} should be at least ${s.minimum}.`);
+      if (s.maximum != null && v > s.maximum) return bad(`${name} should be at most ${s.maximum}.`);
+    }
+    if (TYPES.array(v) && s.items) for (let i = 0; i < v.length; i++) { const r = checkInput(s.items, v[i], `${at || "item"}[${i}]`); if (r) return r; }
+    if (TYPES.object(v)) {
+      const key = k => at ? at + "." + k : k, props = s.properties || {};
+      for (const k of s.required || []) if (v[k] === undefined) return { ok: false, error: `${key(k)} is required.`, field: key(k) };
+      for (const k of Object.keys(v)) {
+        if (v[k] === undefined) continue;
+        const sub = props[k] || (typeof s.additionalProperties === "object" ? s.additionalProperties : null);
+        if (sub) { const r = checkInput(sub, v[k], key(k)); if (r) return r; }
+        else if (s.additionalProperties === false) return { ok: false, error: `${key(k)} isn't an input this command takes.`, field: key(k) };
+      }
+    }
+    return null;
+  }
 
   return function PandoPieApp(o) {
     const ICONS = Object.assign({}, KIT_ICONS, o.icons);
@@ -1489,6 +1537,13 @@ const PandoPieApp = (() => {
     // object, like { id }) go to the command's run after (item, path). It returns what run returns (often a
     // promise), or false for a greyed-out one. A command that destroys data still asks first with confirm,
     // so code can't skip the question; its promise settles once a person has answered.
+    // A command can describe itself for code and AI agents: `description` (a sentence) and `input` (a JSON
+    // Schema object for args). run checks args against `input` first and returns { ok: false, error, field }
+    // without running when they don't fit. A bare id string is checked as { id }. tools() gives the same list
+    // in the shape AI tools take as-is (MCP tool definitions, WebMCP): { name, description, inputSchema, annotations }.
+    const NO_INPUT = { type: "object", properties: {} };
+    const clone = x => JSON.parse(JSON.stringify(x));
+    const describe = it => V(it.description) || it.args || V(it.label);
     const pathOf = id => { const c = PandoPie.flatten(o.menu, o.commands).find(c => c.id === id); return c ? c.path : null; };
     function commands() {
       return Object.keys(o.commands || {}).map(id => {
@@ -1497,21 +1552,59 @@ const PandoPieApp = (() => {
         if ("checked" in it) c.checked = !!V(it.checked);
         if (it.args) c.args = it.args;     // what to pass, e.g. "{ id }", for code and agents to read
         if (it.asks) c.asks = true;        // it asks a person first with confirm, so the result waits for their answer
+        if (it.readOnly) c.readOnly = true; // it only reads, and changes nothing
+        c.description = describe(it);      // a sentence for people and agents
+        c.input = clone(it.input || NO_INPUT);   // what args may hold, as JSON Schema
         return c;
       });
+    }
+    function tools() {
+      return Object.keys(o.commands || {}).map(id => {
+        const it = o.commands[id];
+        return {
+          name: id, description: describe(it), inputSchema: clone(it.input || NO_INPUT),
+          annotations: { title: V(it.label), readOnlyHint: !!it.readOnly, destructiveHint: !!it.asks },
+        };
+      });
+    }
+    // check(id, args) tells code whether run would take these args: null, or { ok: false, error, field }.
+    function check(id, a) {
+      const it = o.commands && o.commands[id];
+      if (!it) return { ok: false, error: "There's no command called " + id + "." };
+      if (!it.input) return null;
+      if (a === undefined) a = {};
+      else if (typeof a === "string" && it.input.properties && it.input.properties.id) a = { id: a };
+      return checkInput(it.input, a, "");
     }
     function run(id, ...args) {
       const it = o.commands && o.commands[id];
       if (!it) throw new Error("PandoPie: no command called " + id);
       if (V(it.disabled)) return false;
+      const wrong = check(id, args[0]);
+      if (wrong) return wrong;
       pie.close();
       if (list.open) closeWindow(list);
       const fn = it.onSelect || it.run;
       return fn ? fn(it, (pathOf(id) || []).concat(V(it.label)), ...args) : false;
     }
 
+    // Experimental: WebMCP is a proposed standard for a page to offer its tools to an AI agent in the browser.
+    // Where the browser has navigator.modelContext, the commands are offered there too. webmcp: false turns it off.
+    // The proposal is still changing, so this is guarded and never stops the page.
+    if (o.webmcp !== false && typeof navigator !== "undefined" && navigator.modelContext) setTimeout(() => {
+      try {
+        const mc = navigator.modelContext;
+        const asTool = t => Object.assign(t, { execute: async input => {
+          const r = await run(t.name, input);
+          return { content: [{ type: "text", text: JSON.stringify(r === undefined ? null : r) }] };
+        } });
+        if (typeof mc.provideContext === "function") mc.provideContext({ tools: tools().map(asTool) });
+        else if (typeof mc.registerTool === "function") tools().forEach(t => mc.registerTool(asTool(t)));
+      } catch (e) { /* leave the page working without it */ }
+    }, 0);
+
     const trailNow = () => trail.map(t => t.d);
-    return { pie, confirm, openPie, openCommands, openWindow, closeWindow, show, back, trail: trailNow, icon, commands, run };
+    return { pie, confirm, openPie, openCommands, openWindow, closeWindow, show, back, trail: trailNow, icon, commands, tools, check, run };
   };
 })();
 </script>
@@ -1794,28 +1887,46 @@ form.addEventListener("submit", async e => {
 // ---- Commands, and the menu ----
 // Every action is a command. The pie, the command list, keys, buttons, rows and code all run them the same way,
 // with app.run(id, args). args is one object, like { id }; a bare id string works too. Each command returns
-// a result (or a promise of one), so code can tell what happened. `args` says what to pass, for people and
-// agents reading app.commands(). Clockwise from the top: Contacts, New, Search, Appearance (at the bottom), Help, About.
+// a result (or a promise of one), so code can tell what happened. `description` and `input` (a JSON Schema
+// object) say what each command does and takes, for people and for agents reading app.commands() or app.tools();
+// app.run checks args against `input` before running. Clockwise from the top: Contacts, New, Search,
+// Appearance (at the bottom), Help, About.
 const idOf = a => typeof a === "string" ? a : a && a.id;
-const commands = {
-  list: { label: "Contacts", icon: "list", run: () => openList() },
-  new: { label: "New", icon: "plus", args: "optional { first, last, company, phone, email, notes } to fill in", run: (it, path, a) => openEdit(null, a) },
-  search: { label: "Search", icon: "search", args: "optional { text }", run: (it, path, a) => openSearch(a && a.text) },
-  help: { label: "Help", icon: "circle-help", run: () => !!show("#helpDlg") },
-  about: { label: "About", icon: "info", run: () => !!show("#aboutDlg") },
-  // Not in the menu: they act on one contact, the one on screen unless an id is given.
-  open: { label: "Open contact", icon: "list", args: "{ id }", run: (it, path, a) => openContact(idOf(a)) },
-  edit: { label: "Edit contact", icon: "pencil", args: "{ id }, or the contact on screen", run: (it, path, a) => openEdit(idOf(a) || viewing) },
-  delete: { label: "Delete contact", icon: "trash-2", asks: true, args: "{ id }, or the contact on screen", run: (it, path, a) => askDelete(idOf(a) || viewing) },
-  // Not in the menu, and nothing opens: they read or change the contacts and return plain copies.
-  find: { label: "Find contacts", icon: "search", args: "optional { text }; returns the matching contacts, all of them with no text", run: (it, path, a) => findContacts(a && a.text).map(copy) },
-  get: { label: "Get contact", icon: "list", args: "{ id }; returns the contact, or null", run: (it, path, a) => copy(byId(idOf(a))) },
-  save: { label: "Save contact", icon: "check", args: "{ id?, first, last, company, phone, email, notes }: no id adds one; returns { ok, id, added, contact } or { ok: false, field, error }", run: (it, path, a) => saveContact(a) },
-  // Not in the menu: steps back one window, like the back arrow, Esc or the browser's back.
-  back: { label: "Back", icon: "arrow-left", disabled: () => !app.trail().length, run: () => app.back() },
+const str = description => ({ type: "string", description });
+const ID = str("The contact's id, as find, get and save return it");
+const CONTACT = {   // the fields of a contact, as New and Save take them
+  first: str("First name"), last: str("Last name"), company: str("Company"), phone: str("Phone number"),
+  email: { type: "string", description: "Email address, or empty to clear it", pattern: "^\\s*([^\\s@]+@[^\\s@]+\\.[^\\s@]+)?\\s*$", errorMessage: "That email address doesn't look complete." },
+  notes: str("Notes"),
 };
-for (const [k, label, ic] of LOOKS) commands["look-" + k] = { label, icon: ic, checked: () => cfg.appearance === k, run: () => { setCfg({ appearance: k }); return true; } };
-for (const [k, label, hex] of ACCENTS) commands["accent-" + k] = { label, swatch: hex, checked: () => cfg.accent === k, run: () => { setCfg({ accent: k }); return true; } };
+const input = (properties, required) => Object.assign({ type: "object", properties, additionalProperties: false }, required ? { required } : {});
+const commands = {
+  list: { label: "Contacts", icon: "list", description: "Show the list of every contact. Returns how many there are.", run: () => openList() },
+  new: { label: "New", icon: "plus", description: "Open the New contact window, filled in with any fields given. Nothing is saved until the person presses Save; to add a contact from code, use save.",
+    input: input(CONTACT), run: (it, path, a) => openEdit(null, a) },
+  search: { label: "Search", icon: "search", description: "Show Search, with text already typed if given. Returns how many contacts match.",
+    input: input({ text: str("Words to look for") }), run: (it, path, a) => openSearch(a && a.text) },
+  help: { label: "Help", icon: "circle-help", description: "Show the Help window.", run: () => !!show("#helpDlg") },
+  about: { label: "About", icon: "info", description: "Show the About window.", run: () => !!show("#aboutDlg") },
+  // Not in the menu: they act on one contact, the one on screen unless an id is given.
+  open: { label: "Open contact", icon: "list", description: "Show one contact. Returns false when there's no contact with that id.",
+    input: input({ id: ID }, ["id"]), run: (it, path, a) => openContact(idOf(a)) },
+  edit: { label: "Edit contact", icon: "pencil", description: "Open one contact in the Edit window, or the contact on screen when no id is given.",
+    input: input({ id: ID }), run: (it, path, a) => openEdit(idOf(a) || viewing) },
+  delete: { label: "Delete contact", icon: "trash-2", asks: true, description: "Delete one contact, or the contact on screen when no id is given. A person is asked first; resolves true once it's deleted, false if they cancel.",
+    input: input({ id: ID }), run: (it, path, a) => askDelete(idOf(a) || viewing) },
+  // Not in the menu, and nothing opens: they read or change the contacts and return plain copies.
+  find: { label: "Find contacts", icon: "search", readOnly: true, description: "Find the contacts whose name, company, phone, email or notes contain every word of text. Returns copies of them, all of them when there's no text.",
+    input: input({ text: str("Words to look for") }), run: (it, path, a) => findContacts(a && a.text).map(copy) },
+  get: { label: "Get contact", icon: "list", readOnly: true, description: "Return one contact, or null when there's no contact with that id.",
+    input: input({ id: ID }, ["id"]), run: (it, path, a) => copy(byId(idOf(a))) },
+  save: { label: "Save contact", icon: "check", description: "Add a contact, or change one when id is given; only the fields given change. A contact needs a first name, a last name or a company. Returns { ok, id, added, contact }, or { ok: false, field, error }.",
+    input: input(Object.assign({ id: ID }, CONTACT)), run: (it, path, a) => saveContact(a) },
+  // Not in the menu: steps back one window, like the back arrow, Esc or the browser's back.
+  back: { label: "Back", icon: "arrow-left", description: "Step back one window, like the back arrow.", disabled: () => !app.trail().length, run: () => app.back() },
+};
+for (const [k, label, ic] of LOOKS) commands["look-" + k] = { label, icon: ic, description: `Appearance: ${label.toLowerCase()}.`, checked: () => cfg.appearance === k, run: () => { setCfg({ appearance: k }); return true; } };
+for (const [k, label, hex] of ACCENTS) commands["accent-" + k] = { label, swatch: hex, description: `Accent colour: ${label}.`, checked: () => cfg.accent === k, run: () => { setCfg({ accent: k }); return true; } };
 const menu = [
   "list", "new", "search",
   { label: "Appearance", icon: "palette", children: [...LOOKS.map(l => "look-" + l[0]), { label: "Accent", icon: "droplet", children: ACCENTS.map(a => "accent-" + a[0]) }] },
@@ -1826,7 +1937,7 @@ const app = PandoPieApp({
   keys: { n: () => app.run("new"), "/": () => app.run("search"), l: () => app.run("list") },
   onOpen: () => closeToast(),
 });
-window.app = app;   // so a script or an AI agent driving the page can call app.commands() and app.run(id, args)
+window.app = app;   // so a script or an AI agent driving the page can call app.tools() or app.commands(), then app.run(id, args)
 
 // ---- A short note after an action, with an optional Undo ----
 const toastEl = $("#toast"); let toastTimer = 0;
