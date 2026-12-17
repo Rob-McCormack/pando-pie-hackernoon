@@ -44,6 +44,7 @@ const app = PandoPieApp({
 - Command fields: `label`, `icon` (a name in `icons`, or SVG markup), `run(item, path, args)`, `checked`, `disabled`, `swatch` (a CSS colour), and for code and agents `description` (a sentence on what it does and returns), `input` (a JSON Schema object for args), `asks` (it asks a person first) and `readOnly` (it changes nothing). The older `args`, a note on what to pass, still works as a description. `label`, `icon`, `checked`, `disabled` and `swatch` may be functions, read each time a ring opens.
 - The same commands fill the command list, so every one can also be found by name.
 - `app.confirm({ question, detail, yes: { label, icon, danger: true, run }, cancel })` asks first, with a small pie, and returns a promise of the answer. It shows above everything, open windows included.
+- `app.version` is the PandoPie version, like `"1.0.0"`, from the one line `PandoPie.version` in the copy-as-is part. The example shows it as a small chip in the bottom right corner of home and in About. Numbers go major.minor.fix.
 - `app.pie` is the PandoPie itself. `app.openPie()` and `app.openCommands()` open the pie and the command list.
 - Open your app's windows (full-screen `<dialog>` elements) with `app.show(dialog, { enter, replace, leave })`, and step back with `app.back()`. See "Windows and Back" below. `app.openWindow(dialog, done)` and `app.closeWindow(dialog)` open and close a window that is not on the trail, with the same transition.
 
@@ -315,6 +316,10 @@ svg { fill: none; }
 .launcher .logo { width: 62px; height: 62px; }
 .home-hint { margin: 0; font-size: .8rem; color: var(--muted); opacity: .75; }
 .logo { display: block; background: var(--logo) center / contain no-repeat; }
+/* The version, as a small chip: in the bottom right corner of home, and in About. It is filled from app.version.
+   On home it lets presses through, so a press on it opens the pie like anywhere else. */
+.version-chip { display: inline-block; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; font-size: .72rem; line-height: 1.4; font-variant-numeric: tabular-nums; color: var(--muted); background: var(--surface); white-space: nowrap; }
+.home-version { position: absolute; right: calc(12px + env(safe-area-inset-right)); bottom: calc(12px + env(safe-area-inset-bottom)); pointer-events: none; opacity: .8; }
 
 /* Windows: each covers the whole screen, so home never shows behind it. On a computer the content keeps to a
    centred column (the side padding grows with the screen). */
@@ -374,6 +379,7 @@ dialog.sheet[open] { display: flex; flex-direction: column; gap: 14px; }
 .about-head .logo { width: 48px; height: 48px; }
 .about-head strong { display: block; font-size: 1.05rem; }
 .about-head span { display: block; font-size: .84rem; }
+.about-head .version-chip { display: inline-block; margin-top: 4px; font-size: .72rem; }
 
 /* A short note after an action, with Undo where it can be undone */
 .toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); z-index: 1100; display: flex; gap: 12px; align-items: center; width: max-content; max-width: calc(100vw - 24px); padding: 10px 12px; border-radius: 14px; background: var(--surface); color: var(--text); border: 1px solid var(--line); box-shadow: 0 12px 32px rgb(20 24 28 / .18); pointer-events: none; opacity: 0; transform: translate(-50%, 8px); }
@@ -438,6 +444,7 @@ dialog.max > header > nav { min-inline-size: 0; }
     <button type="button" id="launcher" class="launcher" aria-label="Open the menu" title="Open the menu"><span class="logo" aria-hidden="true"></span></button>
   </div>
   <p class="home-hint">Tap anywhere or press Space</p>
+  <span class="version-chip home-version" id="homeVersion"></span>
 </main>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
@@ -540,7 +547,7 @@ dialog.max > header > nav { min-inline-size: 0; }
     </nav>
   </header>
   <div class="doc-body">
-    <div class="about-head"><span class="logo" aria-hidden="true"></span><div><strong>Contacts</strong><span class="muted" id="aboutVersion"></span></div></div>
+    <div class="about-head"><span class="logo" aria-hidden="true"></span><div><strong>Contacts</strong><span class="version-chip" id="aboutVersion"></span></div></div>
     <p>A small address book run from one PandoPie pie menu. It is a template: one file to read, copy and change.</p>
     <p id="aboutStore">Your contacts are kept in this browser only, in IndexedDB, on this device. Nothing is sent anywhere.</p>
     <p>PandoPie is open source under the MIT licence, with icons from Lucide (ISC licence). Source: <a href="https://github.com/Rob-McCormack/pando-pie-hackernoon" target="_blank" rel="noopener">github.com/Rob-McCormack/pando-pie-hackernoon</a></p>
@@ -1025,7 +1032,7 @@ dialog.max > header > nav { min-inline-size: 0; }
     }
   }
 
-  PandoPie.version = "0.2.0";
+  PandoPie.version = "1.0.0";   // the one version number: app.version and the version chips read it
   PandoPie.sizes = SIZES;
   PandoPie.create = options => new PandoPie(options);
   PandoPie.flatten = (items, commands) => flatten(value(items) || [], commands);
@@ -1040,7 +1047,7 @@ dialog.max > header > nav { min-inline-size: 0; }
    - commands, menu: the menu as data (see the notes at the top of the file).
    - icons: { name: inner SVG markup of a 24x24 icon }, for icons given by name.
    - keys: { key: function } single-key shortcuts on the home screen, when no pie, dialog or text field has them.
-   Returns { pie, confirm(o) -> Promise, openPie(), openCommands(), openWindow(dialog, done), closeWindow(dialog),
+   Returns { version, pie, confirm(o) -> Promise, openPie(), openCommands(), openWindow(dialog, done), closeWindow(dialog),
      show(dialog, { enter, replace, leave }), back(), trail(), icon(name), commands(), tools(), check(id, args), run(id, args) }.
    - webmcp: false keeps the commands from being offered to a browser's AI agent (experimental, see the end). */
 const PandoPieApp = (() => {
@@ -1604,7 +1611,7 @@ const PandoPieApp = (() => {
     }, 0);
 
     const trailNow = () => trail.map(t => t.d);
-    return { pie, confirm, openPie, openCommands, openWindow, closeWindow, show, back, trail: trailNow, icon, commands, tools, check, run };
+    return { version: PandoPie.version, pie, confirm, openPie, openCommands, openWindow, closeWindow, show, back, trail: trailNow, icon, commands, tools, check, run };
   };
 })();
 </script>
@@ -1952,7 +1959,10 @@ function toast(title, text, onUndo, warn) {
 function closeToast() { toastEl.classList.remove("in"); }
 
 // ---- Start ----
-$("#aboutVersion").textContent = "Uses PandoPie " + PandoPie.version;
+// The version chips: v1.0.0 in the corner of home, and PandoPie v1.0.0 in About.
+$("#homeVersion").textContent = "v" + app.version;
+$("#homeVersion").title = "PandoPie version " + app.version;
+$("#aboutVersion").textContent = "PandoPie v" + app.version;
 (async () => {
   applyLook();
   const mode = await store.open();
