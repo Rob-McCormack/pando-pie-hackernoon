@@ -64,6 +64,7 @@ Every action is a command, so people, scripts, tests and AI agents all go throug
   - `app.run("back")` steps back one window, like the back arrow.
   - `app.run("find", { text })` returns matching contacts (all of them with no text), and `app.run("get", { id })` one contact.
   - `app.run("save", { first, last, company, phone, email, notes })` adds a contact; with an `id` it changes only the fields given. It returns `{ ok, id, added, contact }`, or `{ ok: false, field, error }`.
+  - `app.run("favourite", { id, on })` marks a contact as a favourite (`on: true`) or not (`on: false`), or switches it when `on` is left out; `save` takes `favourite` too. Favourites come first in the lists, with a star. Contacts saved before favourites existed have no `favourite` field and count as not favourite.
   - `app.run("open" | "edit" | "delete", { id })` act on one contact, or the one on screen when no id is given. `await app.run("delete", { id })` is `true` once it's deleted and `false` if the person cancelled.
   - `app.run("reset")` replaces every contact with the sample contacts. Like delete it asks the person first with the confirm pie and is marked destructive in `app.tools()`; it resolves `true` once done and `false` if they cancelled, and offers Undo for a few seconds. The samples are added by themselves only into an empty address book on the first visit.
 - A bare id string works in place of `{ id }`. A new question cancels one that is still open, and that one's promise settles with `false`.
@@ -80,7 +81,7 @@ The app remembers the way you came, like Home › Contacts › Ann › Edit, and
 - `app.back()` goes one step: the window shrinks into the spot it grew from, and the one under it shows again. Back from the first window goes home, into the launcher. `app.trail()` lists the windows on the trail, home first.
 - Each step is an entry in the page's history, so the browser's back button, Android's back and the iPhone's swipe step back too, instead of leaving the page.
 - Esc steps back. So does `app.closeWindow` on the top window, so code that closes a window, like Delete, lands where you came from.
-- The back button is a BeerCSS round icon button (`<i aria-hidden="true">arrow_back</i>`, not a `<span>`) at the left of the top bar. A `<span>` with no class inside a round button is hidden by BeerCSS. Give it `data-close` and a `[data-back-to]` inside it, and the kit fills in the name from the title of the window underneath (its `aria-labelledby`, or `data-title`).
+- The back button is a BeerCSS round icon button (`<i aria-hidden="true">arrow_back</i>`, not a `<span>`) at the left of the top bar. A `<span>` with no class inside a round button is hidden by BeerCSS. The example colours its arrow with the accent (`--primary`) so it stands out. Give it `data-close` and a `[data-back-to]` inside it, and the kit fills in the name from the title of the window underneath (its `aria-labelledby`, or `data-title`).
 - New and Edit use the same top bar, and also have Cancel and Save on the right, so the phone's keyboard never covers them. On a narrow screen (600px or less) Cancel and Save show only their icons, an X and a check, so the bar fits; give such buttons the class `bar-action`, an icon, a `<span>` label and an `aria-label`. Back and Cancel both step back, and both ask before throwing away changes.
 - `leave` is a function that can hold Back: return `true` to go, or a promise of the answer. The example's Edit window uses it to ask with `app.confirm` before throwing away unsaved changes, whichever way you go back, and also before ⌘K, Ctrl+K or the command list closes it, or code shows a window that is under it. A `save` from code never moves the windows, so it can't throw away what a person is typing.
 
@@ -354,6 +355,12 @@ dialog.sheet[open] { display: flex; flex-direction: column; gap: 14px; }
 .row-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row-sub { font-size: .8rem; color: var(--on-surface-variant); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row mark { background: var(--primary-container); color: var(--on-primary-container); border-radius: .25rem; }
+/* Favourites: a filled star in the lists, and the star button at the top of a contact */
+.list .fav-star { flex: none; font-size: 1.25rem; color: var(--primary); }
+#viewFav[aria-pressed="true"] > i { color: var(--primary); }
+.fav-check { margin-block-start: .25rem; }
+/* The back arrow at the left of each top bar takes the accent colour, so it stands out */
+dialog.max > header > nav > button.circle[data-close] > i { color: var(--primary); }
 .row svg { width: 18px; height: 18px; color: var(--on-surface-variant); }
 .list > li.empty { white-space: normal; justify-content: center; text-align: center; color: var(--on-surface-variant); cursor: default; gap: .5rem; }
 .count { flex: none; margin: 0; font-size: .8rem; text-align: center; color: var(--on-surface-variant); }
@@ -487,6 +494,7 @@ dialog.max > header > nav { min-inline-size: 0; }
     <nav>
       <button type="button" class="circle transparent" data-close aria-label="Back"><i aria-hidden="true">arrow_back</i><span data-back-to class="sr">Home</span></button>
       <h5 id="viewName" class="max"></h5>
+      <button type="button" id="viewFav" class="circle transparent" aria-pressed="false" aria-label="Favourite" title="Favourite"><i aria-hidden="true">star</i></button>
     </nav>
   </header>
   <div class="page-body">
@@ -519,6 +527,7 @@ dialog.max > header > nav { min-inline-size: 0; }
       <div class="field label border"><input id="fPhone" name="phone" type="tel" placeholder=" " autocomplete="off" inputmode="tel"><label for="fPhone">Phone</label></div>
       <div class="field label border"><input id="fEmail" name="email" type="email" placeholder=" " autocomplete="off" inputmode="email" spellcheck="false"><label for="fEmail">Email</label></div>
       <div class="field label border"><textarea id="fNotes" name="notes" rows="4" placeholder=" "></textarea><label for="fNotes">Notes</label></div>
+      <label class="checkbox fav-check"><input type="checkbox" id="fFav" name="favourite"><span>Favourite</span></label>
       <p id="editError" class="error" role="alert" hidden></p>
     </div>
   </form>
@@ -535,6 +544,7 @@ dialog.max > header > nav { min-inline-size: 0; }
     <div><h3>The pie</h3><p>Tap anywhere and the pie opens where you tapped. Tap a command, or hold and flick toward one without lifting. Each command opens its own screen. The arrow at the top left goes back one step, and so do your browser's back button and your phone's back gesture. Tap outside the pie or press <kbd>Esc</kbd> to close it.</p></div>
     <div><h3>Where things are</h3><p>Up is Contacts. Clockwise from there: New, Search, Appearance near the bottom, Help, About, and Reset samples.</p></div>
     <div><h3>The middle</h3><p>On the first ring the middle opens a list of every command: type a few letters to find one. On an inner ring it goes back.</p></div>
+    <div><h3>Favourites</h3><p>Tap the star at the top of a contact to make it a favourite, or tick Favourite in Edit. Favourites come first in Contacts and Search, with a star beside them. Tap the star again to unmark one.</p></div>
     <div><h3>Deleting</h3><p>A small pie asks first: Delete to the right, Cancel to the left and in the middle, so a slip never deletes anything. You can still undo it for a few seconds.</p></div>
     <div><h3>The sample contacts</h3><p>The first time you open the page it adds a few made-up contacts to try things on. Reset samples, the last slice, puts them back: it asks first, then replaces every contact here with the samples. You can undo it for a few seconds.</p></div>
     <div><h3>Keys</h3><p><kbd>Space</kbd> or <span class="kbd-mac"><kbd>⌘K</kbd></span><span class="kbd-other"><kbd>Ctrl+K</kbd></span> opens the pie; press <span class="kbd-mac"><kbd>⌘K</kbd></span><span class="kbd-other"><kbd>Ctrl+K</kbd></span> again for the command list. With the pie open, a letter runs the slice that starts with it, and when two share a letter the first runs, so <kbd>A</kbd> is Appearance. Arrows pick a direction and <kbd>Enter</kbd> chooses. With the pie closed, <kbd>N</kbd> adds a contact, <kbd>/</kbd> searches and <kbd>L</kbd> lists them.</p></div>
@@ -1628,6 +1638,7 @@ const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&a
 
 // ---- Icons: name -> the inside of a 24x24 SVG, from Lucide (ISC licence). Add the ones your commands use. ----
 const ICONS = {
+  "star": "<polygon points=\"12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2\" />",
   "rotate-ccw": "<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\" /><path d=\"M3 3v5h5\" />",
   "list": "<path d=\"M3 12h.01\" /><path d=\"M3 18h.01\" /><path d=\"M3 6h.01\" /><path d=\"M8 12h13\" /><path d=\"M8 18h13\" /><path d=\"M8 6h13\" />",
   "plus": "<path d=\"M5 12h14\" /><path d=\"M12 5v14\" />",
@@ -1658,17 +1669,17 @@ const SAMPLES = [
   { first: "Amara", last: "Okafor", company: "Okafor Design Studio", phone: "+1 555-0101", email: "amara@example.com", notes: "Designed the new shop sign. Prefers email." },
   { first: "Ben", last: "Tremblay", company: "Tremblay Plumbing", phone: "+1 555-0102", email: "ben@tremblay.example.com", notes: "Fixed the kitchen tap in March. Call before 8 am." },
   { first: "Wei", last: "Chen", company: "Lakeview Dental", phone: "+1 555-0103", email: "front.desk@lakeview.example.com", notes: "Cleaning every six months." },
-  { first: "Elena", last: "Petrova", company: "", phone: "+1 555-0105", email: "elena.p@example.com", notes: "Birthday on 14 July. Loves gardening." },
+  { first: "Elena", last: "Petrova", company: "", phone: "+1 555-0105", email: "elena.p@example.com", notes: "Birthday on 14 July. Loves gardening.", favourite: true },
   { first: "Fatima", last: "Haddad", company: "Riverton Public Library", phone: "+1 555-0106", email: "fhaddad@library.example.com", notes: "Runs the Thursday book club." },
   { first: "Kenji", last: "Nakamura", company: "Nakamura Bikes", phone: "+1 555-0107", email: "kenji@nakamurabikes.example.com", notes: "Spring tune-up booked every April." },
-  { first: "Lucía", last: "Fernández", company: "Casa Lucía Bakery", phone: "+1 555-0108", email: "lucia@casalucia.example.com", notes: "Bakes the birthday cakes. Order a week ahead." },
+  { first: "Lucía", last: "Fernández", company: "Casa Lucía Bakery", phone: "+1 555-0108", email: "lucia@casalucia.example.com", notes: "Bakes the birthday cakes. Order a week ahead.", favourite: true },
   { first: "Arjun", last: "Mehta", company: "Mehta & Rao Accounting", phone: "+1 555-0109", email: "arjun@mehtarao.example.com", notes: "Does the taxes each spring. Send receipts by March." },
   { first: "Sofia", last: "Rossi", company: "", phone: "+1 555-0110", email: "sofia.rossi@example.com", notes: "Neighbour at number 12. Waters the plants when we travel." },
   { first: "Kwame", last: "Mensah", company: "Green Lane Garage", phone: "+1 555-0111", email: "service@greenlane.example.com", notes: "Car service every 10,000 km." },
   { first: "Ingrid", last: "Larsen", company: "Northwind Veterinary", phone: "+1 555-0112", email: "ingrid@northwindvet.example.com", notes: "Looks after Biscuit the cat. Vaccines due in October." },
   { first: "Diego", last: "Morales", company: "Morales Landscaping", phone: "+1 555-0113", email: "diego@moraleslandscaping.example.com", notes: "Mows the lawn every other Tuesday." },
   { first: "Hana", last: "Kim", company: "Riverton Piano School", phone: "+1 555-0114", email: "hana@pianoschool.example.com", notes: "Piano lessons on Wednesdays at 4 pm." },
-  { first: "Oliver", last: "Bennett", company: "", phone: "+1 555-0115", email: "oliver.b@example.com", notes: "Old university friend. Lives in Leeds." },
+  { first: "Oliver", last: "Bennett", company: "", phone: "+1 555-0115", email: "oliver.b@example.com", notes: "Old university friend. Lives in Leeds.", favourite: true },
   { first: "Priya", last: "Sharma", company: "Sunrise Yoga", phone: "+1 555-0116", email: "priya@sunriseyoga.example.com", notes: "Saturday morning class. Bring a mat." },
   { first: "Mateus", last: "Silva", company: "Silva Electric", phone: "+1 555-0117", email: "mateus@silvaelectric.example.com", notes: "Rewired the garage. Gives free quotes." },
   { first: "Aisha", last: "Bello", company: "Riverton Medical Centre", phone: "+1 555-0118", email: "reception@rivertonmed.example.com", notes: "Family doctor's office. Book check-ups by phone." },
@@ -1720,7 +1731,7 @@ const store = (() => {
 let contacts = [];
 const nameOf = c => [c.first, c.last].filter(Boolean).join(" ") || c.company || "No name";
 const sortKey = c => ((c.last || c.first || c.company || "") + " " + (c.first || "")).toLocaleLowerCase();
-const sorted = list => list.slice().sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
+const sorted = list => list.slice().sort((a, b) => (!!b.favourite - !!a.favourite) || sortKey(a).localeCompare(sortKey(b)));   // favourites first, then by name
 const byId = id => contacts.find(c => c.id === id);
 async function save(c) {
   c.updated = Date.now();
@@ -1771,7 +1782,7 @@ function rowsHtml(list, words) {
   };
   return list.map(c => {
     const sub = [c.company, c.phone || c.email].filter(Boolean).join(" · ");
-    return `<li><button type="button" class="row" data-id="${esc(c.id)}"><span class="row-copy max"><span class="row-name">${mark(nameOf(c))}</span>${sub ? `<span class="row-sub">${mark(sub)}</span>` : ""}</span><i aria-hidden="true">chevron_right</i></button></li>`;
+    return `<li><button type="button" class="row" data-id="${esc(c.id)}"><span class="row-copy max"><span class="row-name">${mark(nameOf(c))}</span>${sub ? `<span class="row-sub">${mark(sub)}</span>` : ""}</span>${c.favourite ? `<i class="fav-star fill" aria-hidden="true">star</i><span class="sr">Favourite</span>` : ""}<i aria-hidden="true">chevron_right</i></button></li>`;
   }).join("");
 }
 // Tapping a row runs the "open" command, like every other action.
@@ -1798,6 +1809,7 @@ async function saveContact(a) {
   const old = a.id ? byId(a.id) : null;
   if (a.id && !old) return { ok: false, error: "There's no contact with that id." };
   const v = {}; FIELDS.forEach(f => { if (f in a) v[f] = String(a[f] == null ? "" : a[f]).trim(); });
+  if ("favourite" in a) v.favourite = !!a.favourite;
   const c = Object.assign({}, old || { id: newId() }, v);
   const bad = problem(c); if (bad) return Object.assign({ ok: false }, bad);
   await save(c);
@@ -1840,6 +1852,9 @@ function drawContact(id) {
   const c = byId(id); if (!c) return false;
   viewing = id;
   $("#viewName").textContent = nameOf(c);
+  const fav = $("#viewFav"), on = !!c.favourite;
+  fav.setAttribute("aria-pressed", String(on)); fav.querySelector("i").classList.toggle("fill", on);
+  fav.title = on ? "Favourite: tap to unmark" : "Mark as a favourite"; fav.setAttribute("aria-label", fav.title);
   const sub = $("#viewCompany"); sub.textContent = (c.first || c.last) ? c.company || "" : ""; sub.hidden = !sub.textContent;
   const tel = (c.phone || "").replace(/[^\d+]/g, "");
   const facts = [
@@ -1853,6 +1868,7 @@ function drawContact(id) {
 // The Edit and Delete buttons run the "edit" and "delete" commands, the same ones code and agents run.
 $("#viewEdit").addEventListener("click", () => app.run("edit"));
 $("#viewDelete").addEventListener("click", () => app.run("delete"));
+$("#viewFav").addEventListener("click", () => app.run("favourite"));
 // Delete asks first with the confirm pie: Delete on the right, Cancel on the left and in the middle.
 // It pops up over the contact; Cancel, Esc or a tap outside leaves the contact showing.
 // From code it asks too, and the promise it returns settles with the person's answer:
@@ -1900,6 +1916,20 @@ function askReset() {
   });
 }
 
+// Favourite or not: the star at the top of a contact switches it. Favourites come first in the lists, with a star.
+// on: true or false sets it; left out, it switches. Whatever shows the contact redraws.
+async function setFavourite(id, on) {
+  const old = byId(id); if (!old) return { ok: false, error: "There's no contact with that id." };
+  const fav = on === undefined ? !old.favourite : !!on;
+  const c = Object.assign({}, old, { favourite: fav });
+  await save(c);
+  if ($("#viewDlg").open && viewing === c.id) drawContact(c.id);
+  if ($("#listDlg").open) drawList();
+  if ($("#searchDlg").open) drawFind();
+  toast(fav ? "Favourite" : "Not a favourite", nameOf(c) + (fav ? " is at the top of your lists." : " is back in its place in your lists."));
+  return { ok: true, id: c.id, favourite: fav };
+}
+
 // ---- New and Edit: the window fills the form; Save runs the "save" command ----
 const form = $("#editForm");
 let editing = null;
@@ -1909,6 +1939,7 @@ function openEdit(id, fill) {
   editing = c ? c.id : null;
   $("#editTitle").textContent = c ? "Edit " + (c.first || nameOf(c)) : "New contact";
   FIELDS.forEach(f => { form.elements[f].value = c ? c[f] || "" : (fill && fill[f]) || ""; });
+  form.elements.favourite.checked = c ? !!c.favourite : !!(fill && fill.favourite);
   $("#editError").hidden = true;
   snapshot = formValues();
   show("#editDlg", { leave: leaveEdit });
@@ -1917,7 +1948,7 @@ function openEdit(id, fill) {
 }
 // Back (the arrow in the top bar, Esc, or the browser's or phone's back) with unsaved changes asks first.
 let snapshot = "", formSaving = false;
-const formValues = () => FIELDS.map(f => form.elements[f].value.trim()).join("\u0000");
+const formValues = () => FIELDS.map(f => form.elements[f].value.trim()).concat(form.elements.favourite.checked).join("\u0000");
 function leaveEdit() {
   if (formValues() === snapshot) return true;
   return app.confirm({
@@ -1929,6 +1960,7 @@ form.addEventListener("submit", async e => {
   e.preventDefault();
   const v = editing ? { id: editing } : {};
   FIELDS.forEach(f => { v[f] = form.elements[f].value; });
+  v.favourite = form.elements.favourite.checked;
   const before = snapshot; snapshot = formValues();   // saving isn't leaving with unsaved changes
   formSaving = true;
   let r; try { r = await app.run("save", v); } finally { formSaving = false; }
@@ -1953,6 +1985,7 @@ const CONTACT = {   // the fields of a contact, as New and Save take them
   first: str("First name"), last: str("Last name"), company: str("Company"), phone: str("Phone number"),
   email: { type: "string", description: "Email address, or empty to clear it", pattern: "^\\s*([^\\s@]+@[^\\s@]+\\.[^\\s@]+)?\\s*$", errorMessage: "That email address doesn't look complete." },
   notes: str("Notes"),
+  favourite: { type: "boolean", description: "A favourite comes first in the lists, with a star" },
 };
 const input = (properties, required) => Object.assign({ type: "object", properties, additionalProperties: false }, required ? { required } : {});
 const commands = {
@@ -1970,6 +2003,8 @@ const commands = {
     input: input({ id: ID }, ["id"]), run: (it, path, a) => openContact(idOf(a)) },
   edit: { label: "Edit contact", icon: "pencil", description: "Open one contact in the Edit window, or the contact on screen when no id is given.",
     input: input({ id: ID }), run: (it, path, a) => openEdit(idOf(a) || viewing) },
+  favourite: { label: "Favourite", icon: "star", description: "Mark one contact as a favourite or not, or the contact on screen when no id is given. Favourites come first in the lists, with a star. Leave out on to switch it. Returns { ok, id, favourite }.",
+    input: input({ id: ID, on: { type: "boolean", description: "true to make it a favourite, false to unmark it; leave out to switch it" } }), run: (it, path, a) => setFavourite(idOf(a) || viewing, a && typeof a === "object" ? a.on : undefined) },
   delete: { label: "Delete contact", icon: "trash-2", asks: true, description: "Delete one contact, or the contact on screen when no id is given. A person is asked first; resolves true once it's deleted, false if they cancel.",
     input: input({ id: ID }), run: (it, path, a) => askDelete(idOf(a) || viewing) },
   // Not in the menu, and nothing opens: they read or change the contacts and return plain copies.
