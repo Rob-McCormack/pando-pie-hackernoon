@@ -33,6 +33,12 @@ The [live demo](https://rob-mccormack.github.io/pando-pie-hackernoon/) is a smal
 - **Keys:** Space or Ctrl+K (⌘K on a Mac) opens the pie. A letter runs the slice that starts with it. Arrows pick a direction and Enter chooses.
 - **Your data:** the contacts are kept in your browser only, in IndexedDB. Nothing is sent anywhere.
 
+## Compared with a conventional menu
+
+The [same address book with a conventional menu](https://rob-mccormack.github.io/pando-pie-hackernoon/conventional.html) has the pie taken out and the usual BeerCSS layout put in: a top bar, a bottom bar with Contacts, Search and Settings, and a round + button for New. Everything else is the same, so only the menu differs.
+
+The [side-by-side page](https://rob-mccormack.github.io/pando-pie-hackernoon/compare.html) shows both in two phone frames. Pick a task, press Start for one side and do it there; it counts your taps and times you, and keeps a table of your runs.
+
 ## Use the template
 
 [`docs/index.html`](docs/index.html) is the whole thing: the pie, its styles, the icons and the example app in one file. There is no build step.
@@ -47,6 +53,8 @@ The pie itself has no dependencies. The example address book is styled with [Bee
 
 ```
 docs/index.html         the demo and template, served by GitHub Pages
+docs/conventional.html  the same app with a conventional menu
+docs/compare.html       both side by side, with a tap counter
 pandopie-hackernoon.md  the HackerNoon article
 pandopie-leaf.png       the PandoPie leaf
 licences/               licences for bundled third-party parts

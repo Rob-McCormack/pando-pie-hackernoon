@@ -107,6 +107,7 @@ The app remembers the way you came, like Home › Contacts › Ann › Edit, and
 - Home screen: the app's name at the top, the launcher in the middle, and a faint hint at the very bottom ("Tap anywhere or press Space") that always shows.
 - Colours: set the CSS colour variables (bg, surface, subtle, line, text, muted, accent, on-accent, accent-soft, danger) on `:root`. The pie and the command list follow them.
 - Storage: the example keeps contacts in IndexedDB, with a time limit, and falls back to memory where IndexedDB never answers (Claude's artifact viewer is one such place). Give your app its own database name.
+- `conventional.html`, next to this file, is the same address book with an ordinary BeerCSS menu (top bar, bottom bar, + button) instead of the pie, and `compare.html` shows both side by side with a tap counter and a timer. About links to both.
 - `PandoPieApp` reaches into the PandoPie class's drawing. If you replace the PandoPie class with a newer one, check the middle of the pie and the confirm pie still work.
 
 Licence: MIT. Icons from Lucide (ISC licence). Source: https://github.com/Rob-McCormack/pando-pie-hackernoon
@@ -575,6 +576,7 @@ dialog.max > header > nav { min-inline-size: 0; }
   <div class="doc-body">
     <div class="about-head"><span class="logo" aria-hidden="true"></span><div><strong>Contacts</strong><span class="version-chip" id="aboutVersion"></span></div></div>
     <p>A small address book run from one PandoPie pie menu. It is a template: one file to read, copy and change.</p>
+    <p>Compare it with an ordinary menu: <a href="conventional.html">the same address book without the pie</a>, or <a href="compare.html">both side by side</a>, with a tap counter.</p>
     <p id="aboutStore">Your contacts are kept in this browser only, in IndexedDB, on this device. Nothing is sent anywhere.</p>
     <p>PandoPie is open source under the MIT licence, with icons from Lucide (ISC licence). Source: <a href="https://github.com/Rob-McCormack/pando-pie-hackernoon" target="_blank" rel="noopener">github.com/Rob-McCormack/pando-pie-hackernoon</a></p>
   </div>

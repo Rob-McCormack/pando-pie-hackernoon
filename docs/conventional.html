@@ -1,0 +1,1174 @@
+<!doctype html>
+<!--
+# Contacts with a conventional menu: notes for AI agents
+
+This file is the PandoPie template's address book with the pie menu taken out and an ordinary BeerCSS menu put in its place. It exists to compare the two fairly: the contacts, the windows, the commands, the colours and the saved data are the same, so only the way you get around differs. It is the source: edit it by hand. There is no build step and no other file.
+
+## How you get around
+
+- A top bar with the page's name.
+- On a phone (600px wide or less), a bottom bar with Contacts, Search and Settings, and a round + button above it for New.
+- On a tablet or computer, the bottom bar becomes a rail down the left side, with New at its top.
+- Contacts is the page you start on. Settings holds Appearance, the accent colour, Help, About and Reset samples.
+- Tapping a contact opens it in a full-page window, the same window as in the PandoPie template, with Back at the left of its top bar and an X at the right. Edit, New, Help and About are the same windows too.
+- Delete and Reset samples ask first with an ordinary dialog box: Cancel and the action, with Cancel holding the focus.
+- Keys, when no window is open and nobody is typing: N adds a contact, / searches, L lists. Esc steps back.
+
+## Sections
+
+| Section | What it is |
+| --- | --- |
+| `PlainApp: the kit` | The command door (`app.run`, `app.commands()`, `app.tools()`, `app.check`), the windows and Back, and the confirm box. Cut down from PandoPieApp in the PandoPie template, without the pie. |
+| `Your app` | The address book: the same styles, windows, data and commands as the PandoPie template, plus the three pages and the bars. |
+| `Your app: logo` | The leaf picture, at the very end. |
+
+## Running commands from code
+
+The commands are the same as in the PandoPie template, with the same `description` and `input` (JSON Schema), so `app.tools()` gives an agent the same tools. `app.run(id, args)` runs one; it checks args against `input` first. Three differ in what they show:
+
+- `app.run("list")` shows the Contacts page, `app.run("search", { text })` the Search page, and `app.run("settings")` the Settings page. Each closes any window first, asking when Edit has unsaved changes. Search keeps what was typed there when no text is given.
+- `app.commands()` gives each command's place on screen as `path`, like `["Bottom bar"]` or `["Settings", "Appearance"]`, where the PandoPie template gives its place in the pie.
+- Everything else (`new`, `open`, `edit`, `favourite`, `delete`, `find`, `get`, `save`, `reset`, `back`, `close`, `help`, `about`, `look-*`, `accent-*`) works as in the template. `delete` and `reset` ask a person first and resolve `true` once done or `false` if they cancel.
+
+## Saved data
+
+The contacts and settings are kept in IndexedDB under the same name as the PandoPie template's (`pandopie-template-contacts`), so both versions opened from the same site show the same contacts and the same look. A page that is already open reads them when it starts, so reload it to see a change made in the other.
+
+## Comparing
+
+`compare.html` shows both versions side by side, and counts taps and times a few set tasks in each. About in each version links to the other and to the comparison.
+
+Licence: MIT. Icons from Lucide (ISC licence) and Material Symbols (from BeerCSS). Source: https://github.com/Rob-McCormack/pando-pie-hackernoon
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f7f6f2">
+<meta name="description" content="Contacts with a conventional menu: the PandoPie template's address book with an ordinary BeerCSS top bar, bottom bar and + button instead of the pie, for comparing the two.">
+<title>Contacts · conventional menu</title>
+<meta name="claude:search" content="Contacts with a conventional menu: the PandoPie template's address book with twenty made-up contacts, run from an ordinary BeerCSS layout (top bar, bottom bar with Contacts, Search and Settings, a round + button for New, a side rail on wide screens) instead of a pie menu. Made to compare with the PandoPie version. One self-contained HTML file.">
+
+<!-- BeerCSS styles the whole page: the bars, the lists, the windows and the forms. -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/beercss@5.0.3/dist/cdn/beer.min.css">
+<!-- ============================== Your app (start) ============================== -->
+<style>/* Contacts: the example app's styles */
+/* Point the colour names at BeerCSS, and keep the four accents. BeerCSS starts purple. */
+/* These names are set on body as well as :root, so they follow body.dark instead of the light values inherited from :root. */
+:root, body {
+  --accent: var(--primary);
+  --on-accent: var(--on-primary);
+  --accent-soft: var(--primary-container);
+  --bg: var(--background);
+  --subtle: var(--surface-container);
+  --line: var(--outline-variant);
+  --text: var(--on-surface);
+  --muted: var(--on-surface-variant);
+  --danger: var(--error);
+  --green: var(--tertiary);
+  --green-bg: var(--tertiary-container);
+  --amber: var(--on-error-container);
+  --amber-bg: var(--error-container);
+}
+html:not([data-accent]), html:not([data-accent]) body { --primary: #795909; --on-primary: #fff; --primary-container: #f5e8bd; --on-primary-container: #3a2c00; }
+html[data-theme=dark]:not([data-accent]), html[data-theme=dark]:not([data-accent]) body { --primary: #efd080; --on-primary: #3a2c00; --primary-container: #4a3d20; --on-primary-container: #f5e8bd; }
+html[data-accent=forest], html[data-accent=forest] body { --primary: #356549; --on-primary: #fff; --primary-container: #dfeee2; --on-primary-container: #14301f; }
+html[data-theme=dark][data-accent=forest], html[data-theme=dark][data-accent=forest] body { --primary: #a9dcb5; --on-primary: #14301f; --primary-container: #263e30; --on-primary-container: #dfeee2; }
+html[data-accent=ocean], html[data-accent=ocean] body { --primary: #315e92; --on-primary: #fff; --primary-container: #dce9f8; --on-primary-container: #0d2744; }
+html[data-theme=dark][data-accent=ocean], html[data-theme=dark][data-accent=ocean] body { --primary: #a9cef9; --on-primary: #0d2744; --primary-container: #263950; --on-primary-container: #dce9f8; }
+html[data-accent=plum], html[data-accent=plum] body { --primary: #78528b; --on-primary: #fff; --primary-container: #eee1f4; --on-primary-container: #3a2044; }
+html[data-theme=dark][data-accent=plum], html[data-theme=dark][data-accent=plum] body { --primary: #e1b9f1; --on-primary: #3a2044; --primary-container: #44324b; --on-primary-container: #eee1f4; }
+html[data-theme=light] { color-scheme: light; }
+html[data-theme=dark] { color-scheme: dark; }
+
+html, body { height: 100%; }
+body { margin: 0; height: 100dvh; overflow: hidden; background: var(--bg); color: var(--text); font: 16px/1.5 var(--font); -webkit-tap-highlight-color: transparent; }
+kbd { display: inline-block; min-width: 1.5em; padding: 0 5px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; background: var(--surface); font: 600 .78em/1.6 var(--font); text-align: center; }
+:root.mac .kbd-other, :root:not(.mac) .kbd-mac { display: none; }
+.muted { color: var(--muted); }
+button svg { width: 18px; height: 18px; flex: none; }
+/* BeerCSS fills every svg. Lucide icons are strokes, so a circle would become a solid disc. */
+svg { fill: none; }
+
+.logo { display: block; background: var(--logo) center / contain no-repeat; }
+/* The version, as a small chip in About. It is filled from app.version. */
+.version-chip { display: inline-block; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; font-size: .72rem; line-height: 1.4; font-variant-numeric: tabular-nums; color: var(--muted); background: var(--surface); white-space: nowrap; }
+
+
+/* A list of contacts. BeerCSS draws the rows; these keep the name, the detail and the arrow in place. */
+.list > li:has(> button.row) { padding: 0; }
+.list > li > button.row { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 1rem; inline-size: 100%; min-block-size: 3.5rem; padding: .5rem 1rem; border-radius: 0; background: transparent; color: var(--on-surface); font: inherit; text-align: start; cursor: pointer; }
+.list > li > button.row:hover { background: var(--active); }
+.row-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.row-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row-sub { font-size: .8rem; color: var(--on-surface-variant); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row mark { background: var(--primary-container); color: var(--on-primary-container); border-radius: .25rem; }
+/* Favourites: a filled star in the lists, and the star button at the top of a contact */
+.list .fav-star { flex: none; font-size: 1.25rem; color: var(--primary); }
+#viewFav[aria-pressed="true"] > i { color: var(--primary); }
+.fav-check { margin-block-start: .25rem; }
+/* Back (the arrow, top left) and Close (the X, top right) in every top bar. Both are drawn as SVG with a heavier
+   stroke than the icon font has. Back takes the accent colour so it stands out. BeerCSS forces a transparent
+   button's colour with !important, so these do too. */
+dialog.max header button.circle > i.bar-icon > svg { inline-size: 100%; block-size: 100%; }
+dialog.max > header > nav > button.circle[data-close] { color: var(--primary) !important; }
+dialog.max > header > nav > button.circle[data-close-all] { color: var(--on-surface) !important; }
+dialog.max > header > nav > button.circle:is([data-close], [data-close-all]) > i { color: inherit !important; }
+dialog.max > header > nav > .bar-close { margin-inline-start: .5rem; }
+.row svg { width: 18px; height: 18px; color: var(--on-surface-variant); }
+.list > li.empty { white-space: normal; justify-content: center; text-align: center; color: var(--on-surface-variant); cursor: default; gap: .5rem; }
+.count { flex: none; margin: 0; font-size: .8rem; text-align: center; color: var(--on-surface-variant); }
+/* Search sits in a BeerCSS field. The icon is a span, which BeerCSS does not place itself. */
+.list > li > button.row > i { color: var(--on-surface-variant); }
+
+/* One contact */
+.facts { display: grid; grid-template-columns: 5.5rem 1fr; gap: 10px 14px; margin: 4px 0; overflow-y: auto; }
+.facts dt { color: var(--muted); font-size: .84rem; padding-top: 1px; }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+.facts a { color: var(--accent); }
+
+/* The form */
+.fields { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; margin: 0 -4px; padding: 12px 4px 2px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.error { margin: 0; padding: 8px 10px; border-radius: 9px; background: var(--amber-bg); color: var(--amber); font-size: .88rem; }
+
+/* Help and About */
+.doc-body { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1.25rem; }
+.doc-body h3 { margin: 0 0 .25rem; font-size: 1rem; font-weight: 500; color: var(--on-surface); }
+.doc-body p { margin: 0; color: var(--on-surface-variant); }
+.doc-body a { color: var(--primary); }
+.about-head { display: flex; align-items: center; gap: 12px; }
+.about-head .logo { width: 48px; height: 48px; }
+.about-head strong { display: block; font-size: 1.05rem; }
+.about-head span { display: block; font-size: .84rem; }
+.about-head .version-chip { display: inline-block; margin-top: 4px; font-size: .72rem; }
+
+/* A short note after an action, with Undo where it can be undone */
+.toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); z-index: 1100; display: flex; gap: 12px; align-items: center; width: max-content; max-width: calc(100vw - 24px); padding: 10px 12px; border-radius: 14px; background: var(--surface); color: var(--text); border: 1px solid var(--line); box-shadow: 0 12px 32px rgb(20 24 28 / .18); pointer-events: none; opacity: 0; transform: translate(-50%, 8px); }
+.toast.in { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+@media (prefers-reduced-motion: no-preference) { .toast { transition: opacity .2s, transform .2s; } }
+.toast-icon { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--green-bg); color: var(--green); }
+.toast-icon.warn { background: var(--amber-bg); color: var(--amber); }
+.toast-icon svg { width: 15px; height: 15px; stroke-width: 3; }
+.toast strong { display: block; font-size: .92rem; line-height: 1.3; }
+.toast p { margin: 2px 0 0; max-width: 22rem; font-size: .84rem; color: var(--muted); }
+.toast button { box-sizing: border-box; block-size: auto; min-block-size: 36px; min-height: 36px; padding: 4px 12px; border: 0; border-radius: 8px; background: transparent; background-color: transparent; color: var(--accent); font: inherit; font-weight: 600; }
+
+
+/* BeerCSS adds a top margin between neighbouring blocks. The windows already space themselves. */
+.home > *, dialog.sheet > *, .sheet-head > *, .fields > *, .two > *, .buttons > *, .doc-body > *, .doc-body > div > *, .facts > * { margin-block-start: 0 !important; }
+#fNotes { min-block-size: 7rem; }
+/* Outlined fields zero the top padding, so a floated label lands on the text. */
+.field.label.border > input, .field.label.border > textarea { padding-block: 1.25rem .4rem !important; }
+
+/* Every address-book window is a BeerCSS full-page dialog. On a wide screen the column stays about the width of a form. */
+dialog.max { display: flex; flex-direction: column; overflow: hidden; }
+dialog.max:not([open]) { visibility: hidden; pointer-events: none; }
+dialog.max > header, dialog.max > form, dialog.max > .page-body, dialog.max > .doc-body { margin-block-start: 0 !important; }
+dialog.max > header { flex: none; }
+dialog.max > header > nav { flex-wrap: nowrap; }
+dialog.max > form, dialog.max > .page-body, dialog.max > .doc-body { flex: 1 1 auto; min-block-size: 0; overflow: auto; }
+dialog.max .fields { overflow: visible; flex: none; margin: 0; padding: 12px 0 8px; }
+dialog.max header h5 { margin: 0; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+dialog.max header button { flex: none; }
+/* BeerCSS paints a round button's icon with the button colour. A transparent button inherits, so set the glyph itself. */
+dialog.max header button.circle > i { color: var(--on-surface); }
+/* On a phone, Save in the New and Edit top bar shows only its icon, so the bar never runs wider than the screen. */
+dialog.max > header > nav { min-inline-size: 0; }
+@media (max-width: 600px) {
+  dialog.max header .bar-action { inline-size: 2.5rem; min-inline-size: 2.5rem; padding: 0; gap: 0; border-radius: 50%; }
+  dialog.max header .bar-action > span { display: none; }
+}
+/* On a wide screen the words stay in a form-width column. The window itself still fills the screen, so a click in the empty side is not a click on the dialog. */
+@media (min-width: 720px) {
+  dialog.max > header > nav,
+  dialog.max .fields,
+  dialog.max > .page-body > * { inline-size: min(42rem, 100%); margin-inline: auto; }
+  dialog.max > .page-body > .list { margin-inline: auto !important; }
+  dialog.max > .doc-body { padding-inline: max(0px, calc((100% - 42rem) / 2)); box-sizing: border-box; }
+}
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+/* The conventional layout: BeerCSS puts a page with <main> in a grid with the rail at the left, the top bar,
+   the page, and the bottom bar. Only the page scrolls. */
+body > header.topbar { background-color: var(--surface); padding-block-start: env(safe-area-inset-top); }
+body > header.topbar h5 { margin: 0; }
+body > main { overflow-y: auto; min-block-size: 0; padding: .5rem .5rem 1rem; }
+body > main > section { display: flex; flex-direction: column; gap: 1rem; }
+body > main > section[hidden] { display: none; }
+body > main > section > * { margin-block: 0 !important; }
+@media (max-width: 600px) { body > main { padding-block-end: 6rem; } }   /* room under the + button */
+@media (min-width: 720px) { body > main > section { inline-size: min(42rem, 100%); margin-inline: auto; } }
+nav.bottom, nav.left { user-select: none; }
+nav.bottom a, nav.left a { cursor: pointer; }
+nav.left > header { margin-block-end: 1.5rem; }
+/* The round + button on a phone: above the bottom bar, at the right. On a wider screen New sits at the top of the rail. */
+.fab { position: fixed; z-index: 101; inset-inline-end: calc(1rem + env(safe-area-inset-right)); inset-block-end: calc(5.5rem + env(safe-area-inset-bottom)); inline-size: 3.5rem; block-size: 3.5rem; border-radius: 1rem; box-shadow: var(--elevate2); }
+@media (prefers-reduced-motion: no-preference) { .fab { transition: transform .2s; } }
+body:has(> .toast.in) .fab { transform: translateY(-4.5rem); }   /* move up while a note shows under it */
+@media (max-width: 600px) { body > .toast { bottom: calc(5.5rem + env(safe-area-inset-bottom)); } }
+/* Settings */
+.settings h6 { margin: 0 0 .5rem; font-size: .9rem; font-weight: 500; color: var(--on-surface-variant); }
+.settings nav.group { flex-wrap: wrap; }
+.settings nav.group > button { flex: 1; }
+.swatches { display: flex; gap: .75rem; flex-wrap: wrap; }
+.swatches > button.swatch { inline-size: 2.75rem; block-size: 2.75rem; min-block-size: 0; padding: 0; border-radius: 50%; background-color: var(--sw) !important; color: #fff; }
+.swatches > button.swatch[aria-pressed="true"] { outline: 3px solid var(--on-surface); outline-offset: 3px; }
+.swatches > button.swatch > i { visibility: hidden; }
+.swatches > button.swatch[aria-pressed="true"] > i { visibility: visible; }
+.list > li > button.row > i.lead { color: var(--on-surface-variant); }
+/* The confirm box sits in the middle of the screen, over any window. */
+dialog.plain-ask { max-inline-size: min(26rem, calc(100vw - 2rem)); }
+dialog.plain-ask h5 { margin: 0 0 .5rem; }
+dialog.plain-ask p { margin: 0 0 1rem; color: var(--on-surface-variant); }
+dialog.plain-ask nav { gap: .5rem; }
+</style>
+</head>
+<body>
+<!-- On a tablet or computer: a rail down the left, with New at the top. On a phone it hides and the bottom bar shows. -->
+<nav class="left m l" aria-label="Pages">
+  <header><button type="button" class="extend square round" data-run="new" aria-label="New contact" title="New contact"><i aria-hidden="true">add</i><span>New</span></button></header>
+  <a role="button" tabindex="0" data-run="list" data-page-link="list"><i aria-hidden="true">contacts</i><div>Contacts</div></a>
+  <a role="button" tabindex="0" data-run="search" data-page-link="search"><i aria-hidden="true">search</i><div>Search</div></a>
+  <a role="button" tabindex="0" data-run="settings" data-page-link="settings"><i aria-hidden="true">settings</i><div>Settings</div></a>
+</nav>
+
+<!-- The top bar: the page's name -->
+<header class="topbar">
+  <nav>
+    <h5 id="pageTitle" class="max">Contacts</h5>
+  </nav>
+</header>
+
+<main id="pages">
+  <!-- Contacts: every contact, favourites first -->
+  <section id="listPage" data-page="list" aria-labelledby="pageTitle">
+    <ul id="listRows" class="list border" aria-label="Contacts"></ul>
+    <p id="listCount" class="count"></p>
+  </section>
+
+  <!-- Search -->
+  <section id="searchPage" data-page="search" aria-labelledby="pageTitle" hidden>
+    <div class="field border round prefix">
+      <i aria-hidden="true">search</i>
+      <input id="findInput" type="search" placeholder="Name, company, phone, email…" aria-label="Search contacts" autocomplete="off" spellcheck="false" enterkeyhint="search">
+    </div>
+    <ul id="findRows" class="list border" aria-label="Matching contacts"></ul>
+    <p id="findCount" class="count" aria-live="polite"></p>
+  </section>
+
+  <!-- Settings: the look, then Help, About and Reset samples -->
+  <section id="settingsPage" data-page="settings" class="settings" aria-labelledby="pageTitle" hidden>
+    <div>
+      <h6 id="lookTitle">Appearance</h6>
+      <nav class="group connected" role="group" aria-labelledby="lookTitle">
+        <button type="button" data-run="look-light" data-look="light"><i aria-hidden="true">light_mode</i><span>Light</span></button>
+        <button type="button" data-run="look-dark" data-look="dark"><i aria-hidden="true">dark_mode</i><span>Dark</span></button>
+        <button type="button" data-run="look-system" data-look="system"><i aria-hidden="true">contrast</i><span>System</span></button>
+      </nav>
+    </div>
+    <div>
+      <h6 id="accentTitle">Accent colour</h6>
+      <div class="swatches" role="group" aria-labelledby="accentTitle"></div>
+    </div>
+    <ul class="list border">
+      <li><button type="button" class="row" data-run="help"><i class="lead" aria-hidden="true">help</i><span class="row-copy max"><span class="row-name">Help</span></span><i aria-hidden="true">chevron_right</i></button></li>
+      <li><button type="button" class="row" data-run="about"><i class="lead" aria-hidden="true">info</i><span class="row-copy max"><span class="row-name">About</span></span><i aria-hidden="true">chevron_right</i></button></li>
+      <li><button type="button" class="row" data-run="reset"><i class="lead" aria-hidden="true">restart_alt</i><span class="row-copy max"><span class="row-name">Reset samples</span><span class="row-sub">Put back the sample contacts</span></span></button></li>
+    </ul>
+  </section>
+</main>
+
+<!-- On a phone: the bottom bar, and the round + button above it -->
+<nav class="bottom s" aria-label="Pages">
+  <a role="button" tabindex="0" data-run="list" data-page-link="list"><i aria-hidden="true">contacts</i><div>Contacts</div></a>
+  <a role="button" tabindex="0" data-run="search" data-page-link="search"><i aria-hidden="true">search</i><div>Search</div></a>
+  <a role="button" tabindex="0" data-run="settings" data-page-link="settings"><i aria-hidden="true">settings</i><div>Settings</div></a>
+</nav>
+<button type="button" class="fab s" data-run="new" aria-label="New contact" title="New contact"><i aria-hidden="true">add</i></button>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<!-- One contact -->
+<dialog id="viewDlg" class="max" aria-labelledby="viewName">
+  <header>
+    <nav>
+      <button type="button" class="circle transparent" data-close aria-label="Back"><i class="bar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg></i><span data-back-to class="sr">Home</span></button>
+      <h5 id="viewName" class="max"></h5>
+      <button type="button" id="viewFav" class="circle transparent" aria-pressed="false" aria-label="Favourite" title="Favourite"><i aria-hidden="true">star</i></button>
+      <button type="button" class="circle transparent bar-close" data-close-all aria-label="Close" title="Close"><i class="bar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></i></button>
+    </nav>
+  </header>
+  <div class="page-body">
+    <p id="viewCompany" class="muted"></p>
+    <dl id="viewFacts" class="facts"></dl>
+    <nav class="right-align">
+      <button type="button" id="viewEdit" class="border"><i aria-hidden="true">edit</i><span>Edit</span></button>
+      <button type="button" id="viewDelete" class="border error-text"><i aria-hidden="true">delete</i><span>Delete</span></button>
+    </nav>
+  </div>
+</dialog>
+
+<!-- New or Edit: a BeerCSS full-page dialog. Top bar: back, title, Save, and the X that closes. -->
+<dialog id="editDlg" class="max" aria-labelledby="editTitle">
+  <header>
+    <nav>
+      <button type="button" class="circle transparent" data-close aria-label="Back"><i class="bar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg></i><span data-back-to class="sr">Home</span></button>
+      <h5 id="editTitle" class="max">New contact</h5>
+      <button type="submit" form="editForm" class="bar-action" aria-label="Save" title="Save"><i aria-hidden="true">check</i><span>Save</span></button>
+      <button type="button" class="circle transparent bar-close" data-close-all aria-label="Close" title="Close"><i class="bar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></i></button>
+    </nav>
+  </header>
+  <form id="editForm" method="dialog" novalidate>
+    <div class="fields">
+      <div class="two">
+        <div class="field label border"><input id="fFirst" name="first" placeholder=" " autocomplete="off" autocapitalize="words"><label for="fFirst">First name</label></div>
+        <div class="field label border"><input id="fLast" name="last" placeholder=" " autocomplete="off" autocapitalize="words"><label for="fLast">Last name</label></div>
+      </div>
+      <div class="field label border"><input id="fCompany" name="company" placeholder=" " autocomplete="off"><label for="fCompany">Company</label></div>
+      <div class="field label border"><input id="fPhone" name="phone" type="tel" placeholder=" " autocomplete="off" inputmode="tel"><label for="fPhone">Phone</label></div>
+      <div class="field label border"><input id="fEmail" name="email" type="email" placeholder=" " autocomplete="off" inputmode="email" spellcheck="false"><label for="fEmail">Email</label></div>
+      <div class="field label border"><textarea id="fNotes" name="notes" rows="4" placeholder=" "></textarea><label for="fNotes">Notes</label></div>
+      <label class="checkbox fav-check"><input type="checkbox" id="fFav" name="favourite"><span>Favourite</span></label>
+      <p id="editError" class="error" role="alert" hidden></p>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="helpDlg" class="max" aria-labelledby="helpTitle">
+  <header>
+    <nav>
+      <button type="button" class="circle transparent" data-close aria-label="Back"><i class="bar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg></i><span data-back-to class="sr">Home</span></button>
+      <h5 id="helpTitle" class="max">Help</h5>
+      <button type="button" class="circle transparent bar-close" data-close-all aria-label="Close" title="Close"><i class="bar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></i></button>
+    </nav>
+  </header>
+  <div class="doc-body">
+    <div><h3>Getting around</h3><p>The bar at the bottom switches between Contacts, Search and Settings. On a wider screen it runs down the left side instead. The round + button adds a contact. Tap a contact to open it. The arrow at the top left goes back one step, and so do your browser's back button and your phone's back gesture. The X at the top right closes every window.</p></div>
+    <div><h3>Settings</h3><p>Settings holds the look (Light, Dark or System), the accent colour, this Help, About, and Reset samples.</p></div>
+    <div><h3>Favourites</h3><p>Tap the star at the top of a contact to make it a favourite, or tick Favourite in Edit. Favourites come first in Contacts and Search, with a star beside them. Tap the star again to unmark one.</p></div>
+    <div><h3>Deleting</h3><p>A box asks first, with Cancel and Delete. You can still undo it for a few seconds.</p></div>
+    <div><h3>The sample contacts</h3><p>The first time you open the page it adds a few made-up contacts to try things on. Reset samples, in Settings, puts them back: it asks first, then replaces every contact here with the samples. You can undo it for a few seconds.</p></div>
+    <div><h3>Keys</h3><p>With no window open, <kbd>N</kbd> adds a contact, <kbd>/</kbd> searches and <kbd>L</kbd> lists them. <kbd>Esc</kbd> goes back.</p></div>
+    <div><h3>Why this version exists</h3><p>It is the PandoPie template's address book with the pie menu swapped for the usual menu, so the two can be compared. The contacts, windows and commands are the same. <a href="compare.html">See both side by side</a>.</p></div>
+  </div>
+</dialog>
+
+<dialog id="aboutDlg" class="max" aria-labelledby="aboutTitle">
+  <header>
+    <nav>
+      <button type="button" class="circle transparent" data-close aria-label="Back"><i class="bar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg></i><span data-back-to class="sr">Home</span></button>
+      <h5 id="aboutTitle" class="max">About</h5>
+      <button type="button" class="circle transparent bar-close" data-close-all aria-label="Close" title="Close"><i class="bar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></i></button>
+    </nav>
+  </header>
+  <div class="doc-body">
+    <div class="about-head"><span class="logo" aria-hidden="true"></span><div><strong>Contacts</strong><span class="version-chip" id="aboutVersion"></span></div></div>
+    <p>The PandoPie template's address book with an ordinary BeerCSS menu instead of the pie: a top bar, a bottom bar and a round + button. It is here to compare with the PandoPie version, so the contacts, windows, commands, colours and saved data are the same.</p>
+    <p>Try <a href="index.html">the PandoPie version</a>, or <a href="compare.html">see both side by side</a>.</p>
+    <p id="aboutStore">Your contacts are kept in this browser only, in IndexedDB, on this device. Nothing is sent anywhere.</p>
+    <p>Open source under the MIT licence, with icons from Lucide (ISC licence). Source: <a href="https://github.com/Rob-McCormack/pando-pie-hackernoon" target="_blank" rel="noopener">github.com/Rob-McCormack/pando-pie-hackernoon</a></p>
+  </div>
+</dialog>
+<!-- ============================== Your app (end) ============================== -->
+
+<!-- ============================== PlainApp: the kit (start) ============================== -->
+<script>/* PlainApp: the same command door as PandoPieApp (run, commands, tools, check), the same windows and Back,
+   and an ordinary confirm box, with no pie. It is cut down from PandoPieApp in the PandoPie template, so the two
+   versions of the address book differ only in how you get around.
+   const app = PlainApp({ commands, places, icons, keys, homeName, onHome })
+   - commands: the same command objects as PandoPieApp takes (label, icon, run, description, input, asks, readOnly...).
+   - places: { id: ["Bottom bar"] } where a person finds each command on screen. It fills `path` in commands().
+   - keys: { key: function } single-key shortcuts when no window is open and nobody is typing.
+   - homeName(): the name of the page under the windows, for the Back button. onHome(): runs when Back reaches it.
+   Returns { version, confirm(o) -> Promise, openWindow(dialog, done), closeWindow(dialog), closeAll(), show(dialog,
+     { enter, replace, leave }), back(), trail(), icon(name), commands(), tools(), check(id, args), run(id, args) }. */
+const PlainApp = (() => {
+  "use strict";
+  const VERSION = "1.0.0";   // kept the same as the PandoPie template it is compared with
+  const SVG_OPEN = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
+  const V = v => typeof v === "function" ? v() : v;
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const el = x => typeof x === "string" ? document.querySelector(x) : x || null;
+
+  // ---- Inputs as data: the same checker as PandoPieApp's ----
+  const TYPES = {
+    string: v => typeof v === "string", number: v => typeof v === "number" && isFinite(v), integer: v => Number.isInteger(v),
+    boolean: v => typeof v === "boolean", object: v => !!v && typeof v === "object" && !Array.isArray(v), array: v => Array.isArray(v), null: v => v === null,
+  };
+  const TYPE_NAMES = { string: "text", number: "a number", integer: "a whole number", boolean: "true or false", object: "an object", array: "a list", null: "null" };
+  const FORMATS = { email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/, date: /^\d{4}-\d{2}-\d{2}$/, uri: /^[a-z][a-z0-9+.-]*:\S+$/i };
+  function checkInput(s, v, at) {
+    if (!s || typeof s !== "object") return null;
+    const name = at || "The input";
+    const bad = error => ({ ok: false, error: s.errorMessage || error, field: at || undefined });
+    if (s.type) { const ts = [].concat(s.type); if (!ts.some(t => TYPES[t] && TYPES[t](v))) return bad(`${name} should be ${ts.map(t => TYPE_NAMES[t] || t).join(" or ")}.`); }
+    if (s.enum && !s.enum.some(e => e === v)) return bad(`${name} should be one of: ${s.enum.join(", ")}.`);
+    if ("const" in s && s.const !== v) return bad(`${name} should be ${JSON.stringify(s.const)}.`);
+    if (typeof v === "string") {
+      if (s.minLength != null && v.length < s.minLength) return bad(`${name} should be at least ${s.minLength} characters.`);
+      if (s.maxLength != null && v.length > s.maxLength) return bad(`${name} should be at most ${s.maxLength} characters.`);
+      if (s.pattern && !new RegExp(s.pattern, "u").test(v)) return bad(`${name} isn't in the expected form.`);
+      if (s.format && FORMATS[s.format] && !FORMATS[s.format].test(v)) return bad(`${name} should be a valid ${s.format}.`);
+    }
+    if (typeof v === "number") {
+      if (s.minimum != null && v < s.minimum) return bad(`${name} should be at least ${s.minimum}.`);
+      if (s.maximum != null && v > s.maximum) return bad(`${name} should be at most ${s.maximum}.`);
+    }
+    if (TYPES.array(v) && s.items) for (let i = 0; i < v.length; i++) { const r = checkInput(s.items, v[i], `${at || "item"}[${i}]`); if (r) return r; }
+    if (TYPES.object(v)) {
+      const key = k => at ? at + "." + k : k, props = s.properties || {};
+      for (const k of s.required || []) if (v[k] === undefined) return { ok: false, error: `${key(k)} is required.`, field: key(k) };
+      for (const k of Object.keys(v)) {
+        if (v[k] === undefined) continue;
+        const sub = props[k] || (typeof s.additionalProperties === "object" ? s.additionalProperties : null);
+        if (sub) { const r = checkInput(sub, v[k], key(k)); if (r) return r; }
+        else if (s.additionalProperties === false) return { ok: false, error: `${key(k)} isn't an input this command takes.`, field: key(k) };
+      }
+    }
+    return null;
+  }
+
+  return function PlainApp(o) {
+    const icon = (n, cls) => SVG_OPEN + (cls ? ` class="${cls}"` : "") + ">" + ((o.icons || {})[n] || (n && n.trim().charAt(0) === "<" ? n : "")) + "</svg>";
+    const backHome = () => { if (!document.querySelector("dialog[open]") && o.onHome) o.onHome(); };
+
+    // ---- Windows: BeerCSS full-page dialogs, which slide in by themselves ----
+    function settle(d) { if (d._ppAnim) { d._ppAnim.cancel(); d._ppAnim = null; } }
+    function openWindow(d, done) {
+      if (!d._ppWin) {   // Esc steps back, like the back arrow
+        d._ppWin = true;
+        d.addEventListener("cancel", e => { e.preventDefault(); closeWindow(d); });
+      }
+      settle(d);
+      if (!d.open) d.showModal();
+      // The window underneath closes once this one has slid over it. The timer counts as the animation,
+      // so settle() stops it: a quick Back must not close the window it returns to.
+      if (done) { const t = setTimeout(() => { d._ppAnim = null; done(); }, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 320); d._ppAnim = { cancel: () => clearTimeout(t) }; }
+    }
+    function closeWindow(d) {
+      if (isTop(d)) { back(); return; }
+      if (!d.open) return;
+      const at = trail.findIndex(t => t.d === d);
+      if (at >= 0) { trail.splice(at, 1); histBack(1); quietClose(d); return; }
+      d.close();
+    }
+
+    // ---- The trail: windows that lead somewhere, and Back (as in PandoPieApp) ----
+    const trail = [];   // { d, enter, leave }
+    const isTop = d => trail.length > 0 && trail[trail.length - 1].d === d;
+    const quietClose = d => { if (d.open) { d._ppQuiet = (d._ppQuiet || 0) + 1; d.close(); } };
+    function watch(d) {
+      if (d._ppTrail) return;
+      d._ppTrail = true;
+      d.addEventListener("close", () => {
+        if (d._ppQuiet) { d._ppQuiet--; return; }
+        if (!isTop(d)) return;
+        trail.pop(); histBack(1);
+        const prev = trail[trail.length - 1];
+        if (prev) { if (prev.enter) prev.enter(); if (!prev.d.open) prev.d.showModal(); } else backHome();
+      });
+    }
+    function show(d, opts) {
+      d = el(d); opts = opts || {};
+      if (!trail.some(t => t.d.open)) clearTrail();
+      const at = trail.findIndex(t => t.d === d);
+      if (at >= 0) {
+        if (opts.enter) trail[at].enter = opts.enter;
+        if (at < trail.length - 1) back(trail.length - 1 - at);
+        return d;
+      }
+      const old = trail[trail.length - 1];
+      if (opts.replace && old) trail.pop(); else histPush();
+      trail.push({ d, enter: opts.enter, leave: opts.leave });
+      watch(d);
+      nameBack(d);
+      openWindow(d, () => { if (old && old.d.open) quietClose(old.d); });
+      return d;
+    }
+    function back(n, fromHistory, force) {
+      n = Math.min(n || 1, trail.length);
+      if (!n) return false;
+      const t0 = trail[trail.length - 1];
+      if (!force && t0.leave) {
+        const ok = t0.leave();
+        if (ok !== true) {
+          if (fromHistory) histPush();
+          Promise.resolve(ok).then(yes => { if (yes === true && isTop(t0.d)) back(n, false, true); });
+          return false;
+        }
+      }
+      const top = trail.pop();
+      for (let i = 1; i < n; i++) quietClose(trail.pop().d);
+      if (!fromHistory) histBack(n);
+      const prev = trail[trail.length - 1];
+      settle(top.d);
+      if (prev) { if (prev.enter) prev.enter(); if (!prev.d.open) prev.d.showModal(); }
+      quietClose(top.d);
+      if (!prev) backHome();
+      return true;
+    }
+    const titleOf = d => (d.dataset.title || (document.getElementById(d.getAttribute("aria-labelledby")) || {}).textContent || "").trim();
+    function nameBack(d) {
+      const prev = trail.length > 1 ? trail[trail.length - 2].d : null;
+      const to = (prev && titleOf(prev)) || (o.homeName && o.homeName()) || "Home";
+      d.querySelectorAll("[data-back-to]").forEach(e => {
+        e.textContent = to;
+        const b = e.closest("button"); if (b) { b.setAttribute("aria-label", "Back to " + to); b.title = "Back to " + to; }
+      });
+    }
+    function mayLeaveAll() {
+      for (let i = trail.length - 1; i >= 0; i--) {
+        const t = trail[i]; if (!t.leave) continue;
+        const ok = t.leave();
+        if (ok !== true) return Promise.resolve(ok).then(yes => yes === true);
+      }
+      return true;
+    }
+    function closeAll() {
+      if (!trail.length) return false;
+      const go = () => back(trail.length, false, true);
+      const ok = mayLeaveAll();
+      if (ok === true) return go();
+      return Promise.resolve(ok).then(yes => yes === true && go());
+    }
+    function clearTrail() {
+      const n = trail.length;
+      while (trail.length) quietClose(trail.pop().d);
+      histBack(n);
+    }
+
+    // The page's history: one entry for each window, so the browser's and the phone's back step back too.
+    const KEY = "plainapp";
+    let hist = 0, unwinding = 0, queued = 0, unwindTimer = 0, histOk = true;
+    try { hist = (history.state && history.state[KEY]) || 0; } catch (e) { histOk = false; }
+    function histPush() {
+      if (!histOk) return;
+      if (unwinding) { queued++; return; }
+      try { history.pushState({ [KEY]: hist + 1 }, ""); hist++; } catch (e) { histOk = false; }
+    }
+    function histBack(n) {
+      n = Math.min(n, hist);
+      if (!histOk || n <= 0) return;
+      hist -= n; unwinding++;
+      clearTimeout(unwindTimer); unwindTimer = setTimeout(flush, 1000);
+      try { history.go(-n); } catch (e) { histOk = false; unwinding = queued = 0; }
+    }
+    function flush() { unwinding = 0; clearTimeout(unwindTimer); while (queued > 0) { queued--; histPush(); } }
+    addEventListener("popstate", e => {
+      if (!histOk) return;
+      const depth = (e.state && e.state[KEY]) || 0;
+      if (unwinding) { if (--unwinding <= 0) flush(); return; }
+      hist = depth;
+      if (depth < trail.length) back(trail.length - depth, true);
+      else if (depth > trail.length) histBack(depth - trail.length);
+    });
+    if (hist) histBack(hist);
+
+    // ---- Asking first: an ordinary BeerCSS dialog with Cancel and the action, as most apps ask ----
+    const ask = document.createElement("dialog");
+    ask.className = "plain-ask";
+    ask.setAttribute("aria-labelledby", "plainAskQ");
+    ask.setAttribute("aria-describedby", "plainAskDetail");
+    ask.innerHTML = `<h5 id="plainAskQ"></h5><p id="plainAskDetail"></p><nav class="right-align"><button type="button" class="transparent" data-ask="no">Cancel</button><button type="button" data-ask="yes"></button></nav>`;
+    document.body.appendChild(ask);
+    let asking = null;   // { resolve, q }
+    function endAsk(yes) {
+      const a = asking; if (!a) return;
+      asking = null;
+      if (ask.open) ask.close();
+      if (!yes) { try { if (a.q.cancel) a.q.cancel(); } finally { a.resolve(false); } return; }
+      (async () => { let r; try { r = a.q.yes && a.q.yes.run ? await a.q.yes.run() : undefined; } finally { a.resolve(r === undefined ? true : r); } })();
+    }
+    ask.addEventListener("cancel", e => { e.preventDefault(); endAsk(false); });
+    ask.addEventListener("click", e => {
+      const b = e.target.closest("[data-ask]");
+      if (b) endAsk(b.dataset.ask === "yes"); else if (e.target === ask) endAsk(false);   // a tap outside the box cancels
+    });
+    // confirm(q) returns a promise: true once the action has run (or what its run returned), false for Cancel.
+    function confirm(q) {
+      if (asking) endAsk(false);   // a new question cancels an open one
+      return new Promise(resolve => {
+        asking = { resolve, q };
+        ask.querySelector("#plainAskQ").textContent = V(q.question) || "Are you sure?";
+        const d = ask.querySelector("#plainAskDetail"); d.textContent = V(q.detail) || ""; d.hidden = !d.textContent;
+        const yes = ask.querySelector('[data-ask="yes"]');
+        yes.textContent = V(q.yes && q.yes.label) || "OK";
+        yes.className = q.yes && q.yes.danger ? "error" : "";
+        ask.showModal();
+        ask.querySelector('[data-ask="no"]').focus();   // Cancel has the focus, so Enter never destroys anything
+      });
+    }
+
+    // ---- Keys: single keys when no window is open and nobody is typing ----
+    addEventListener("keydown", e => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (document.querySelector("dialog[open]")) return;
+      if (e.target.closest && e.target.closest("input,textarea,select,[contenteditable]")) return;
+      const fn = o.keys && o.keys[e.key.toLowerCase()];
+      if (fn) { e.preventDefault(); fn(); }
+    });
+
+    // ---- Commands from code: the same door as PandoPieApp's ----
+    const NO_INPUT = { type: "object", properties: {} };
+    const clone = x => JSON.parse(JSON.stringify(x));
+    const describe = it => V(it.description) || it.args || V(it.label);
+    const pathOf = id => (o.places && o.places[id]) || null;
+    function commands() {
+      return Object.keys(o.commands || {}).map(id => {
+        const it = o.commands[id], path = pathOf(id);
+        const c = { id, label: V(it.label), path: path || [], inMenu: !!path, disabled: !!V(it.disabled) };
+        if ("checked" in it) c.checked = !!V(it.checked);
+        if (it.args) c.args = it.args;
+        if (it.asks) c.asks = true;
+        if (it.readOnly) c.readOnly = true;
+        c.description = describe(it);
+        c.input = clone(it.input || NO_INPUT);
+        return c;
+      });
+    }
+    function tools() {
+      return Object.keys(o.commands || {}).map(id => {
+        const it = o.commands[id];
+        return {
+          name: id, description: describe(it), inputSchema: clone(it.input || NO_INPUT),
+          annotations: { title: V(it.label), readOnlyHint: !!it.readOnly, destructiveHint: !!it.asks },
+        };
+      });
+    }
+    function check(id, a) {
+      const it = o.commands && o.commands[id];
+      if (!it) return { ok: false, error: "There's no command called " + id + "." };
+      if (!it.input) return null;
+      if (a === undefined) a = {};
+      else if (typeof a === "string" && it.input.properties && it.input.properties.id) a = { id: a };
+      return checkInput(it.input, a, "");
+    }
+    function run(id, ...args) {
+      const it = o.commands && o.commands[id];
+      if (!it) throw new Error("PlainApp: no command called " + id);
+      if (V(it.disabled)) return false;
+      const wrong = check(id, args[0]);
+      if (wrong) return wrong;
+      const fn = it.onSelect || it.run;
+      return fn ? fn(it, (pathOf(id) || []).concat(V(it.label)), ...args) : false;
+    }
+
+    // Experimental WebMCP, as in PandoPieApp.
+    if (o.webmcp !== false && typeof navigator !== "undefined" && navigator.modelContext) setTimeout(() => {
+      try {
+        const mc = navigator.modelContext;
+        const asTool = t => Object.assign(t, { execute: async input => {
+          const r = await run(t.name, input);
+          return { content: [{ type: "text", text: JSON.stringify(r === undefined ? null : r) }] };
+        } });
+        if (typeof mc.provideContext === "function") mc.provideContext({ tools: tools().map(asTool) });
+        else if (typeof mc.registerTool === "function") tools().forEach(t => mc.registerTool(asTool(t)));
+      } catch (e) { /* leave the page working without it */ }
+    }, 0);
+
+    const trailNow = () => trail.map(t => t.d);
+    return { version: VERSION, confirm, openWindow, closeWindow, closeAll, show, back, trail: trailNow, icon, commands, tools, check, run };
+  };
+})();
+</script>
+<!-- ============================== PlainApp: the kit (end) ============================== -->
+
+<!-- ============================== Your app (start) ============================== -->
+<script>/* Contacts with a conventional menu. Contacts and settings are kept in IndexedDB, under the same name as the PandoPie template. */
+(function () {
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+// ---- Icons: name -> the inside of a 24x24 SVG, from Lucide (ISC licence). Add the ones your commands use. ----
+const ICONS = {
+  "star": "<polygon points=\"12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2\" />",
+  "settings": "<path d=\"M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z\" /><circle cx=\"12\" cy=\"12\" r=\"3\" />",
+  "rotate-ccw": "<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\" /><path d=\"M3 3v5h5\" />",
+  "list": "<path d=\"M3 12h.01\" /><path d=\"M3 18h.01\" /><path d=\"M3 6h.01\" /><path d=\"M8 12h13\" /><path d=\"M8 18h13\" /><path d=\"M8 6h13\" />",
+  "plus": "<path d=\"M5 12h14\" /><path d=\"M12 5v14\" />",
+  "search": "<circle cx=\"11\" cy=\"11\" r=\"8\" /><path d=\"m21 21-4.3-4.3\" />",
+  "search-x": "<path d=\"m13.5 8.5-5 5\" /><path d=\"m8.5 8.5 5 5\" /><circle cx=\"11\" cy=\"11\" r=\"8\" /><path d=\"m21 21-4.3-4.3\" />",
+  "palette": "<circle cx=\"13.5\" cy=\"6.5\" r=\".5\" fill=\"currentColor\" /><circle cx=\"17.5\" cy=\"10.5\" r=\".5\" fill=\"currentColor\" /><circle cx=\"8.5\" cy=\"7.5\" r=\".5\" fill=\"currentColor\" /><circle cx=\"6.5\" cy=\"12.5\" r=\".5\" fill=\"currentColor\" /><path d=\"M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z\" />",
+  "sun": "<circle cx=\"12\" cy=\"12\" r=\"4\" /><path d=\"M12 2v2\" /><path d=\"M12 20v2\" /><path d=\"m4.93 4.93 1.41 1.41\" /><path d=\"m17.66 17.66 1.41 1.41\" /><path d=\"M2 12h2\" /><path d=\"M20 12h2\" /><path d=\"m6.34 17.66-1.41 1.41\" /><path d=\"m19.07 4.93-1.41 1.41\" />",
+  "moon": "<path d=\"M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z\" />",
+  "monitor": "<rect width=\"20\" height=\"14\" x=\"2\" y=\"3\" rx=\"2\" /><line x1=\"8\" x2=\"16\" y1=\"21\" y2=\"21\" /><line x1=\"12\" x2=\"12\" y1=\"17\" y2=\"21\" />",
+  "droplet": "<path d=\"M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z\" />",
+  "circle-help": "<circle cx=\"12\" cy=\"12\" r=\"10\" /><path d=\"M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3\" /><path d=\"M12 17h.01\" />",
+  "info": "<circle cx=\"12\" cy=\"12\" r=\"10\" /><path d=\"M12 16v-4\" /><path d=\"M12 8h.01\" />",
+  "pencil": "<path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\" /><path d=\"m15 5 4 4\" />",
+  "trash-2": "<path d=\"M3 6h18\" /><path d=\"M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6\" /><path d=\"M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2\" /><line x1=\"10\" x2=\"10\" y1=\"11\" y2=\"17\" /><line x1=\"14\" x2=\"14\" y1=\"11\" y2=\"17\" />",
+  "check": "<path d=\"M20 6 9 17l-5-5\" />",
+  "chevron-down": "<path d=\"m6 9 6 6 6-6\" />",
+  "chevron-right": "<path d=\"m9 18 6-6-6-6\" />",
+  "x": "<path d=\"M18 6 6 18\" /><path d=\"m6 6 12 12\" />",
+  "arrow-left": "<path d=\"m12 19-7-7 7-7\" /><path d=\"M19 12H5\" />",
+  "chevron-left": "<path d=\"m15 18-6-6 6-6\" />",
+};
+const icon = (n, cls) => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"' + (cls ? ` class="${cls}"` : "") + ">" + (ICONS[n] || "") + "</svg>";
+document.querySelectorAll("[data-icon]").forEach(e => { e.innerHTML = icon(e.dataset.icon); });
+document.documentElement.classList.toggle("mac", /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent));
+
+// ---- Sample data. All made up: 555-01xx numbers and example.com addresses are kept for examples. ----
+const SAMPLES = [
+  { first: "Amara", last: "Okafor", company: "Okafor Design Studio", phone: "+1 555-0101", email: "amara@example.com", notes: "Designed the new shop sign. Prefers email." },
+  { first: "Ben", last: "Tremblay", company: "Tremblay Plumbing", phone: "+1 555-0102", email: "ben@tremblay.example.com", notes: "Fixed the kitchen tap in March. Call before 8 am." },
+  { first: "Wei", last: "Chen", company: "Lakeview Dental", phone: "+1 555-0103", email: "front.desk@lakeview.example.com", notes: "Cleaning every six months." },
+  { first: "Elena", last: "Petrova", company: "", phone: "+1 555-0105", email: "elena.p@example.com", notes: "Birthday on 14 July. Loves gardening.", favourite: true },
+  { first: "Fatima", last: "Haddad", company: "Riverton Public Library", phone: "+1 555-0106", email: "fhaddad@library.example.com", notes: "Runs the Thursday book club." },
+  { first: "Kenji", last: "Nakamura", company: "Nakamura Bikes", phone: "+1 555-0107", email: "kenji@nakamurabikes.example.com", notes: "Spring tune-up booked every April." },
+  { first: "Lucía", last: "Fernández", company: "Casa Lucía Bakery", phone: "+1 555-0108", email: "lucia@casalucia.example.com", notes: "Bakes the birthday cakes. Order a week ahead.", favourite: true },
+  { first: "Arjun", last: "Mehta", company: "Mehta & Rao Accounting", phone: "+1 555-0109", email: "arjun@mehtarao.example.com", notes: "Does the taxes each spring. Send receipts by March." },
+  { first: "Sofia", last: "Rossi", company: "", phone: "+1 555-0110", email: "sofia.rossi@example.com", notes: "Neighbour at number 12. Waters the plants when we travel." },
+  { first: "Kwame", last: "Mensah", company: "Green Lane Garage", phone: "+1 555-0111", email: "service@greenlane.example.com", notes: "Car service every 10,000 km." },
+  { first: "Ingrid", last: "Larsen", company: "Northwind Veterinary", phone: "+1 555-0112", email: "ingrid@northwindvet.example.com", notes: "Looks after Biscuit the cat. Vaccines due in October." },
+  { first: "Diego", last: "Morales", company: "Morales Landscaping", phone: "+1 555-0113", email: "diego@moraleslandscaping.example.com", notes: "Mows the lawn every other Tuesday." },
+  { first: "Hana", last: "Kim", company: "Riverton Piano School", phone: "+1 555-0114", email: "hana@pianoschool.example.com", notes: "Piano lessons on Wednesdays at 4 pm." },
+  { first: "Oliver", last: "Bennett", company: "", phone: "+1 555-0115", email: "oliver.b@example.com", notes: "Old university friend. Lives in Leeds.", favourite: true },
+  { first: "Priya", last: "Sharma", company: "Sunrise Yoga", phone: "+1 555-0116", email: "priya@sunriseyoga.example.com", notes: "Saturday morning class. Bring a mat." },
+  { first: "Mateus", last: "Silva", company: "Silva Electric", phone: "+1 555-0117", email: "mateus@silvaelectric.example.com", notes: "Rewired the garage. Gives free quotes." },
+  { first: "Aisha", last: "Bello", company: "Riverton Medical Centre", phone: "+1 555-0118", email: "reception@rivertonmed.example.com", notes: "Family doctor's office. Book check-ups by phone." },
+  { first: "Lars", last: "Johansson", company: "Johansson Movers", phone: "+1 555-0119", email: "lars@johanssonmovers.example.com", notes: "Moved us in 2024. Needs two weeks' notice." },
+  { first: "Mai", last: "Nguyen", company: "Pho Corner", phone: "+1 555-0120", email: "orders@phocorner.example.com", notes: "Best noodle soup in town. Closed on Mondays." },
+  { first: "Tomás", last: "Novák", company: "", phone: "+1 555-0121", email: "tomas.novak@example.com", notes: "Chess partner. Plays on Sunday afternoons." },
+];
+const newId = () => "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+// ---- Storage: IndexedDB, with a time limit on each step. Some pages shown inside another page (Claude's artifact
+// viewer is one) never answer IndexedDB, so the contacts are then held in memory for the visit, and the page says so. ----
+const DB_NAME = "pandopie-template-contacts";   // give your app its own name
+const store = (() => {
+  let db = null, mode = "memory";
+  const mem = { contacts: new Map(), meta: new Map() };
+  const req = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  const limit = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("timed out")), ms))]);
+  const os = (name, m) => db.transaction(name, m).objectStore(name);
+  const copy = o => o && JSON.parse(JSON.stringify(o));
+  return {
+    get mode() { return mode; },
+    async open() {
+      try {
+        if (typeof indexedDB === "undefined" || !indexedDB) throw new Error("no IndexedDB");
+        const r = indexedDB.open(DB_NAME, 1);
+        r.onupgradeneeded = () => {
+          r.result.createObjectStore("contacts", { keyPath: "id" });
+          r.result.createObjectStore("meta", { keyPath: "key" });
+        };
+        db = await limit(req(r), 2000);
+        await limit(req(os("contacts", "readonly").count()), 2000);   // check it really answers
+        mode = "indexeddb";
+      } catch (e) { db = null; mode = "memory"; }
+      return mode;
+    },
+    all: () => db ? limit(req(os("contacts", "readonly").getAll()), 3000) : Promise.resolve([...mem.contacts.values()].map(copy)),
+    put: c => db ? limit(req(os("contacts", "readwrite").put(copy(c))), 3000) : Promise.resolve(mem.contacts.set(c.id, copy(c))),
+    del: id => db ? limit(req(os("contacts", "readwrite").delete(id)), 3000) : Promise.resolve(mem.contacts.delete(id)),
+    async getMeta(key) {
+      if (!db) return mem.meta.get(key);
+      const r = await limit(req(os("meta", "readonly").get(key)), 3000);
+      return r ? r.value : undefined;
+    },
+    setMeta: (key, value) => db ? limit(req(os("meta", "readwrite").put({ key, value: copy(value) })), 3000) : Promise.resolve(mem.meta.set(key, copy(value))),
+  };
+})();
+
+// ---- Contacts in memory, kept in step with the store ----
+let contacts = [];
+const nameOf = c => [c.first, c.last].filter(Boolean).join(" ") || c.company || "No name";
+const sortKey = c => ((c.last || c.first || c.company || "") + " " + (c.first || "")).toLocaleLowerCase();
+const sorted = list => list.slice().sort((a, b) => (!!b.favourite - !!a.favourite) || sortKey(a).localeCompare(sortKey(b)));   // favourites first, then by name
+const byId = id => contacts.find(c => c.id === id);
+async function save(c) {
+  c.updated = Date.now();
+  const i = contacts.findIndex(x => x.id === c.id);
+  if (i < 0) contacts.push(c); else contacts[i] = c;
+  redraw();   // the page under the windows always shows the contacts as they are
+  try { await store.put(c); } catch (e) { toast("Couldn't save", "The browser didn't save the change. It shows until you close the page.", null, true); }
+}
+async function remove(id) {
+  contacts = contacts.filter(c => c.id !== id);
+  redraw();
+  try { await store.del(id); } catch (e) {}
+}
+
+// ---- Settings: the look ----
+const LOOKS = [["light", "Light", "sun"], ["dark", "Dark", "moon"], ["system", "System", "monitor"]];
+const ACCENTS = [["aspen", "Aspen", "#795909"], ["forest", "Forest", "#356549"], ["ocean", "Ocean", "#315e92"], ["plum", "Plum", "#78528b"]];
+const cfg = { appearance: "system", accent: "aspen" };
+const darkMq = matchMedia("(prefers-color-scheme: dark)");
+function applyLook() {
+  const r = document.documentElement, a = cfg.appearance, dark = a === "dark" || (a === "system" && darkMq.matches);
+  r.dataset.theme = dark ? "dark" : "light";
+  document.body.classList.toggle("dark", dark);
+  document.body.classList.toggle("light", !dark);
+  if (cfg.accent === "aspen") delete r.dataset.accent; else r.dataset.accent = cfg.accent;
+  $('meta[name="theme-color"]').content = getComputedStyle(document.body).backgroundColor || "#f7f6f2";
+  drawSettings();
+}
+function setCfg(o) { Object.assign(cfg, o); applyLook(); store.setMeta("settings", cfg).catch(() => {}); }
+darkMq.addEventListener("change", applyLook);
+
+// ---- Windows: each one opens over the last, and Back (the arrow, Esc, or the browser's or phone's back)
+// steps back along the way you came, to the page underneath. enter() redraws a window when Back brings it into view again. ----
+function show(sel, opts) {
+  closeToast();
+  return app.show($(sel), opts);
+}
+document.querySelectorAll("dialog.max").forEach(d => {
+  d.addEventListener("click", e => {
+    if (e.target.closest("[data-close-all]")) app.run("close");   // the X: every window closes, home again
+    else if (e.target === d || e.target.closest("[data-close]")) app.closeWindow(d);
+  });
+});
+
+// A list of contacts: tap a row to open it. Searched words are marked.
+function rowsHtml(list, words) {
+  const mark = s => {
+    const low = s.toLowerCase(), hit = new Array(s.length).fill(false);
+    for (const w of words || []) for (let i = low.indexOf(w); i >= 0; i = low.indexOf(w, i + 1)) hit.fill(true, i, i + w.length);
+    let out = "", i = 0;
+    while (i < s.length) { let j = i; while (j < s.length && hit[j] === hit[i]) j++; out += hit[i] ? `<mark>${esc(s.slice(i, j))}</mark>` : esc(s.slice(i, j)); i = j; }
+    return out;
+  };
+  return list.map(c => {
+    const sub = [c.company, c.phone || c.email].filter(Boolean).join(" · ");
+    return `<li><button type="button" class="row" data-id="${esc(c.id)}"><span class="row-copy max"><span class="row-name">${mark(nameOf(c))}</span>${sub ? `<span class="row-sub">${mark(sub)}</span>` : ""}</span>${c.favourite ? `<i class="fav-star fill" aria-hidden="true">star</i><span class="sr">Favourite</span>` : ""}<i aria-hidden="true">chevron_right</i></button></li>`;
+  }).join("");
+}
+// Tapping a row runs the "open" command, like every other action. The bars, the + button and the Settings
+// rows run theirs the same way, from data-run.
+document.addEventListener("click", e => {
+  const b = e.target.closest(".row[data-id]"); if (b) { app.run("open", { id: b.dataset.id }); return; }
+  const r = e.target.closest("[data-run]"); if (r) app.run(r.dataset.run);
+});
+document.addEventListener("keydown", e => {   // the bar links are links without an address, so Enter and Space press them
+  const r = e.target.closest && e.target.closest('a[data-run]');
+  if (r && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); app.run(r.dataset.run); }
+});
+
+// ---- Contacts as data: what the "find", "get" and "save" commands work with ----
+const copy = c => c ? JSON.parse(JSON.stringify(c)) : null;   // code gets copies, never the app's own objects
+const wordsOf = text => String(text || "").toLowerCase().split(/\s+/).filter(Boolean);
+function findContacts(text) {
+  const words = wordsOf(text);
+  const hay = c => [c.first, c.last, c.company, c.phone, c.email, c.notes].join(" ").toLowerCase();
+  return sorted(contacts.filter(c => words.every(w => hay(c).includes(w))));
+}
+const FIELDS = ["first", "last", "company", "phone", "email", "notes"];
+function problem(c) {
+  if (!c.first && !c.last && !c.company) return { field: "first", error: "Give a name or a company, so you can find this contact again." };
+  if (c.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email)) return { field: "email", error: "That email address doesn't look complete." };
+  return null;
+}
+// Add a contact, or change one when args has an id. Only the fields given change.
+// Saving from the New or Edit window then shows the contact; from code, the screen stays as it is.
+async function saveContact(a) {
+  a = a || {};
+  const old = a.id ? byId(a.id) : null;
+  if (a.id && !old) return { ok: false, error: "There's no contact with that id." };
+  const v = {}; FIELDS.forEach(f => { if (f in a) v[f] = String(a[f] == null ? "" : a[f]).trim(); });
+  if ("favourite" in a) v.favourite = !!a.favourite;
+  const c = Object.assign({}, old || { id: newId() }, v);
+  const bad = problem(c); if (bad) return Object.assign({ ok: false }, bad);
+  await save(c);
+  const top = app.trail().slice(-1)[0];
+  if (formSaving) openContact(c.id, true);   // saved from the form: back to the contact, showing the change
+  else if (top === $("#viewDlg") && viewing === c.id) drawContact(c.id);   // from code: redraw, never leave the form
+  toast(old ? "Saved" : "Added", nameOf(c) + (old ? " is up to date." : " is in your contacts."));
+  return { ok: true, id: c.id, added: !old, contact: copy(c) };
+}
+
+// ---- The three pages: Contacts, Search and Settings, under the windows ----
+const PAGES = { list: "Contacts", search: "Search", settings: "Settings" };
+let page = "list";
+function showPage(name) {
+  page = name;
+  document.querySelectorAll("[data-page]").forEach(s => { s.hidden = s.dataset.page !== name; });
+  document.querySelectorAll("[data-page-link]").forEach(a => {
+    const on = a.dataset.pageLink === name;
+    a.classList.toggle("active", on);
+    if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  });
+  $("#pageTitle").textContent = PAGES[name];
+  document.title = PAGES[name] + " · Contacts · conventional menu";
+  $("#pages").scrollTop = 0;
+  redraw();
+}
+function redraw() {
+  if (page === "list") drawList();
+  else if (page === "search") drawFind();
+}
+// Going to a page closes any window open over it, asking first when Edit has unsaved changes, like the X.
+// then() runs once the page shows, and its result is the command's result.
+function openPage(name, then) {
+  const go = () => { showPage(name); return then ? then() : true; };
+  if (!app.trail().length) return go();
+  const r = app.closeAll();
+  if (r === true) return go();
+  return Promise.resolve(r).then(ok => ok ? go() : false);
+}
+
+// ---- Contacts: the whole list ----
+function drawList() {
+  const list = sorted(contacts);
+  $("#listRows").innerHTML = rowsHtml(list) || `<li class="empty">No contacts yet. Tap + to add one.</li>`;
+  $("#listCount").textContent = `${list.length} contact${list.length === 1 ? "" : "s"}`;
+  return list.length;
+}
+function openList() { return openPage("list", () => contacts.length); }
+
+// ---- Search ----
+const findInput = $("#findInput");
+// Search keeps what was typed there when no text is given, as a Search page does.
+function openSearch(text) {
+  return openPage("search", () => {
+    if (text !== undefined) findInput.value = text || "";
+    drawFind(); findInput.focus();
+    return findContacts(findInput.value).length;
+  });
+}
+function drawFind() {
+  const words = wordsOf(findInput.value), hits = findContacts(findInput.value);
+  $("#findRows").innerHTML = rowsHtml(hits, words) || `<li class="empty">${icon("search-x")}Nothing matches. Try fewer words.</li>`;
+  $("#findCount").textContent = words.length ? `${hits.length} match${hits.length === 1 ? "" : "es"}` : `${hits.length} contact${hits.length === 1 ? "" : "s"}`;
+}
+findInput.addEventListener("input", drawFind);   // typing only redraws the list; picking a row is the "open" command
+findInput.addEventListener("keydown", e => { if (e.key === "Enter") { const first = $("#findRows .row"); if (first) { e.preventDefault(); first.click(); } } });
+
+// ---- One contact ----
+let viewing = null;
+// replace: show it in place of the window on top (after saving a new contact), so Back doesn't go to the form.
+function openContact(id, replace) {
+  if (!drawContact(id)) return false;
+  show("#viewDlg", { enter: () => drawContact(id), replace });
+  return true;
+}
+function drawContact(id) {
+  const c = byId(id); if (!c) return false;
+  viewing = id;
+  $("#viewName").textContent = nameOf(c);
+  const fav = $("#viewFav"), on = !!c.favourite;
+  fav.setAttribute("aria-pressed", String(on)); fav.querySelector("i").classList.toggle("fill", on);
+  fav.title = on ? "Favourite: tap to unmark" : "Mark as a favourite"; fav.setAttribute("aria-label", fav.title);
+  const sub = $("#viewCompany"); sub.textContent = (c.first || c.last) ? c.company || "" : ""; sub.hidden = !sub.textContent;
+  const tel = (c.phone || "").replace(/[^\d+]/g, "");
+  const facts = [
+    ["Phone", c.phone && (tel ? `<a href="tel:${esc(tel)}">${esc(c.phone)}</a>` : esc(c.phone))],
+    ["Email", c.email && `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`],
+    ["Notes", c.notes && esc(c.notes).replace(/\n/g, "<br>")],
+  ].filter(f => f[1]);
+  $("#viewFacts").innerHTML = facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("") || `<dt>Details</dt><dd class="muted">None yet. Tap Edit to add some.</dd>`;
+  return true;
+}
+// The Edit and Delete buttons run the "edit" and "delete" commands, the same ones code and agents run.
+$("#viewEdit").addEventListener("click", () => app.run("edit"));
+$("#viewDelete").addEventListener("click", () => app.run("delete"));
+$("#viewFav").addEventListener("click", () => app.run("favourite"));
+// Delete asks first with a confirm box: Cancel and Delete, with Cancel holding the focus.
+// It shows over the contact; Cancel, Esc or a tap outside leaves the contact showing.
+// From code it asks too, and the promise it returns settles with the person's answer:
+// true once the contact is deleted, false if they cancelled. Only a person can answer.
+function askDelete(id) {
+  const c = byId(id); if (!c) return Promise.resolve(false);
+  return app.confirm({
+    question: `Delete ${nameOf(c)}?`, detail: "You can undo it for a few seconds afterwards.",
+    yes: { label: "Delete", icon: "trash-2", danger: true, run: async () => {
+      await remove(c.id);
+      if (viewing === c.id) app.closeWindow($("#viewDlg"));
+      toast("Deleted", nameOf(c) + " is gone.", async () => { await save(c); toast("Back again", nameOf(c) + " is in your contacts."); });
+    } },
+  });
+}
+
+// Reset samples asks first too, then deletes every contact and puts the sample contacts back, and shows the list.
+// Undo puts back the contacts that were there. The samples are added by themselves only into an empty
+// address book on the first visit, so this is how a browser that already has contacts gets the samples again.
+async function addSamples() {
+  for (const [i, s] of SAMPLES.entries()) await save(Object.assign({ id: "sample-" + (i + 1) }, s));
+  try { await store.setMeta("seeded", true); } catch (e) {}
+}
+async function replaceAll(list) {
+  for (const c of contacts.slice()) await remove(c.id);
+  for (const c of list) await save(copy(c));
+}
+function askReset() {
+  const n = contacts.length;
+  return app.confirm({
+    question: "Reset to the sample contacts?",
+    detail: `This replaces ${n === 1 ? "the 1 contact" : `all ${n} contacts`} here with the ${SAMPLES.length} samples. You can undo it for a few seconds afterwards.`,
+    yes: { label: "Reset", icon: "rotate-ccw", danger: true, run: async () => {
+      const before = contacts.map(copy);
+      for (const c of contacts.slice()) await remove(c.id);
+      await addSamples();
+      await openList();
+      toast("Reset", `The ${SAMPLES.length} sample contacts are back.`, async () => {
+        await replaceAll(before);
+        toast("Back again", "Your contacts are as they were.");
+      });
+    } },
+  });
+}
+
+// Favourite or not: the star at the top of a contact switches it. Favourites come first in the lists, with a star.
+// on: true or false sets it; left out, it switches. Whatever shows the contact redraws.
+async function setFavourite(id, on) {
+  const old = byId(id); if (!old) return { ok: false, error: "There's no contact with that id." };
+  const fav = on === undefined ? !old.favourite : !!on;
+  const c = Object.assign({}, old, { favourite: fav });
+  await save(c);
+  if ($("#viewDlg").open && viewing === c.id) drawContact(c.id);
+  toast(fav ? "Favourite" : "Not a favourite", nameOf(c) + (fav ? " is at the top of your lists." : " is back in its place in your lists."));
+  return { ok: true, id: c.id, favourite: fav };
+}
+
+// ---- New and Edit: the window fills the form; Save runs the "save" command ----
+const form = $("#editForm");
+let editing = null;
+function openEdit(id, fill) {
+  const c = id ? byId(id) : null;
+  if (id && !c) return false;
+  editing = c ? c.id : null;
+  $("#editTitle").textContent = c ? "Edit " + (c.first || nameOf(c)) : "New contact";
+  FIELDS.forEach(f => { form.elements[f].value = c ? c[f] || "" : (fill && fill[f]) || ""; });
+  form.elements.favourite.checked = c ? !!c.favourite : !!(fill && fill.favourite);
+  $("#editError").hidden = true;
+  snapshot = formValues();
+  show("#editDlg", { leave: leaveEdit });
+  form.elements.first.focus();
+  return true;
+}
+// Back (the arrow in the top bar, Esc, or the browser's or phone's back) with unsaved changes asks first.
+let snapshot = "", formSaving = false;
+const formValues = () => FIELDS.map(f => form.elements[f].value.trim()).concat(form.elements.favourite.checked).join("\u0000");
+function leaveEdit() {
+  if (formValues() === snapshot) return true;
+  return app.confirm({
+    question: "Discard your changes?", detail: "What you typed in this contact hasn't been saved.",
+    yes: { label: "Discard", icon: "trash-2", danger: true },
+  });
+}
+form.addEventListener("submit", async e => {
+  e.preventDefault();
+  const v = editing ? { id: editing } : {};
+  FIELDS.forEach(f => { v[f] = form.elements[f].value; });
+  v.favourite = form.elements.favourite.checked;
+  const before = snapshot; snapshot = formValues();   // saving isn't leaving with unsaved changes
+  formSaving = true;
+  let r; try { r = await app.run("save", v); } finally { formSaving = false; }
+  if (r && !r.ok) {
+    snapshot = before;
+    const err = $("#editError"); err.textContent = r.error; err.hidden = false;
+    if (r.field && form.elements[r.field]) form.elements[r.field].focus();
+  }
+});
+
+// ---- Commands, and the menu ----
+// Every action is a command. The bars, the + button, keys, buttons, rows and code all run them the same way,
+// with app.run(id, args). args is one object, like { id }; a bare id string works too. Each command returns
+// a result (or a promise of one), so code can tell what happened. `description` and `input` (a JSON Schema
+// object) say what each command does and takes, for people and for agents reading app.commands() or app.tools();
+// app.run checks args against `input` before running. They are the PandoPie template's commands, plus settings.
+const idOf = a => typeof a === "string" ? a : a && a.id;
+const str = description => ({ type: "string", description });
+const ID = str("The contact's id, as find, get and save return it");
+const CONTACT = {   // the fields of a contact, as New and Save take them
+  first: str("First name"), last: str("Last name"), company: str("Company"), phone: str("Phone number"),
+  email: { type: "string", description: "Email address, or empty to clear it", pattern: "^\\s*([^\\s@]+@[^\\s@]+\\.[^\\s@]+)?\\s*$", errorMessage: "That email address doesn't look complete." },
+  notes: str("Notes"),
+  favourite: { type: "boolean", description: "A favourite comes first in the lists, with a star" },
+};
+const input = (properties, required) => Object.assign({ type: "object", properties, additionalProperties: false }, required ? { required } : {});
+const commands = {
+  list: { label: "Contacts", icon: "list", description: "Show the Contacts page, the list of every contact. Returns how many there are.", run: () => openList() },
+  new: { label: "New", icon: "plus", description: "Open the New contact window, filled in with any fields given. Nothing is saved until the person presses Save; to add a contact from code, use save.",
+    input: input(CONTACT), run: (it, path, a) => openEdit(null, a) },
+  search: { label: "Search", icon: "search", description: "Show the Search page, with text already typed if given. Returns how many contacts match.",
+    input: input({ text: str("Words to look for") }), run: (it, path, a) => openSearch(a && a.text) },
+  settings: { label: "Settings", icon: "settings", description: "Show the Settings page: appearance, accent colour, Help, About and Reset samples.", run: () => openPage("settings") },
+  help: { label: "Help", icon: "circle-help", description: "Show the Help window.", run: () => !!show("#helpDlg") },
+  about: { label: "About", icon: "info", description: "Show the About window.", run: () => !!show("#aboutDlg") },
+  reset: { label: "Reset samples", icon: "rotate-ccw", asks: true, description: `Delete every contact and put back the sample contacts (${SAMPLES.length} of them), then show the list. A person is asked first; resolves true once it's done, false if they cancel. Undo is offered for a few seconds.`,
+    input: input({}), run: () => askReset() },
+  // Not in the menu: they act on one contact, the one on screen unless an id is given.
+  open: { label: "Open contact", icon: "list", description: "Show one contact. Returns false when there's no contact with that id.",
+    input: input({ id: ID }, ["id"]), run: (it, path, a) => openContact(idOf(a)) },
+  edit: { label: "Edit contact", icon: "pencil", description: "Open one contact in the Edit window, or the contact on screen when no id is given.",
+    input: input({ id: ID }), run: (it, path, a) => openEdit(idOf(a) || viewing) },
+  favourite: { label: "Favourite", icon: "star", description: "Mark one contact as a favourite or not, or the contact on screen when no id is given. Favourites come first in the lists, with a star. Leave out on to switch it. Returns { ok, id, favourite }.",
+    input: input({ id: ID, on: { type: "boolean", description: "true to make it a favourite, false to unmark it; leave out to switch it" } }), run: (it, path, a) => setFavourite(idOf(a) || viewing, a && typeof a === "object" ? a.on : undefined) },
+  delete: { label: "Delete contact", icon: "trash-2", asks: true, description: "Delete one contact, or the contact on screen when no id is given. A person is asked first; resolves true once it's deleted, false if they cancel.",
+    input: input({ id: ID }), run: (it, path, a) => askDelete(idOf(a) || viewing) },
+  // Not in the menu, and nothing opens: they read or change the contacts and return plain copies.
+  find: { label: "Find contacts", icon: "search", readOnly: true, description: "Find the contacts whose name, company, phone, email or notes contain every word of text. Returns copies of them, all of them when there's no text.",
+    input: input({ text: str("Words to look for") }), run: (it, path, a) => findContacts(a && a.text).map(copy) },
+  get: { label: "Get contact", icon: "list", readOnly: true, description: "Return one contact, or null when there's no contact with that id.",
+    input: input({ id: ID }, ["id"]), run: (it, path, a) => copy(byId(idOf(a))) },
+  save: { label: "Save contact", icon: "check", description: "Add a contact, or change one when id is given; only the fields given change. A contact needs a first name, a last name or a company. Returns { ok, id, added, contact }, or { ok: false, field, error }.",
+    input: input(Object.assign({ id: ID }, CONTACT)), run: (it, path, a) => saveContact(a) },
+  // Not in the menu: steps back one window, like the back arrow, Esc or the browser's back.
+  back: { label: "Back", icon: "arrow-left", description: "Step back one window, like the back arrow.", disabled: () => !app.trail().length, run: () => app.back() },
+  close: { label: "Close", icon: "x", description: "Close every window and go home, like the X at the top right. A window with unsaved changes asks first; resolves false if the person stays.", disabled: () => !app.trail().length, run: () => app.closeAll() },
+};
+for (const [k, label, ic] of LOOKS) commands["look-" + k] = { label, icon: ic, description: `Appearance: ${label.toLowerCase()}.`, checked: () => cfg.appearance === k, run: () => { setCfg({ appearance: k }); return true; } };
+for (const [k, label, hex] of ACCENTS) commands["accent-" + k] = { label, swatch: hex, description: `Accent colour: ${label}.`, checked: () => cfg.accent === k, run: () => { setCfg({ accent: k }); return true; } };
+// Where a person finds each command on screen, for app.commands(). The PandoPie template gives the pie's rings here.
+const places = { list: ["Bottom bar"], search: ["Bottom bar"], settings: ["Bottom bar"], new: ["+ button"], help: ["Settings"], about: ["Settings"], reset: ["Settings"] };
+for (const [k] of LOOKS) places["look-" + k] = ["Settings", "Appearance"];
+for (const [k] of ACCENTS) places["accent-" + k] = ["Settings", "Accent colour"];
+const app = PlainApp({
+  commands, places, icons: ICONS,
+  keys: { n: () => app.run("new"), "/": () => app.run("search"), l: () => app.run("list") },
+  homeName: () => PAGES[page], onHome: redraw,
+});
+
+// ---- Settings: the look and the accent, drawn from cfg ----
+$(".swatches").innerHTML = ACCENTS.map(([k, label, hex]) => `<button type="button" class="circle swatch" data-run="accent-${k}" style="--sw:${hex}" aria-pressed="false" aria-label="${label}" title="${label}"><i aria-hidden="true">check</i></button>`).join("");
+function drawSettings() {
+  document.querySelectorAll("[data-look]").forEach(b => { const on = b.dataset.look === cfg.appearance; b.classList.toggle("active", on); b.setAttribute("aria-pressed", String(on)); });
+  document.querySelectorAll(".swatch").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.run === "accent-" + cfg.accent)));
+}
+window.app = app;   // so a script or an AI agent driving the page can call app.tools() or app.commands(), then app.run(id, args)
+
+// ---- A short note after an action, with an optional Undo ----
+const toastEl = $("#toast"); let toastTimer = 0;
+function toast(title, text, onUndo, warn) {
+  const host = document.querySelector("dialog[open]") || document.body;   // an open dialog sits above the page
+  if (toastEl.parentNode !== host) host.appendChild(toastEl);
+  toastEl.innerHTML = `<span class="toast-icon${warn ? " warn" : ""}">${icon(warn ? "info" : "check")}</span><div><strong>${esc(title)}</strong><p>${esc(text)}</p></div>` + (onUndo ? `<button type="button">Undo</button>` : "");
+  const b = toastEl.querySelector("button"); if (b) b.addEventListener("click", () => { closeToast(); onUndo(); });
+  toastEl.classList.add("in");
+  clearTimeout(toastTimer); toastTimer = setTimeout(closeToast, onUndo || warn ? 6000 : 2400);
+}
+function closeToast() { toastEl.classList.remove("in"); }
+
+// ---- Start ----
+// The version chip in About, the same number as the PandoPie template it is compared with.
+$("#aboutVersion").textContent = "v" + app.version;
+(async () => {
+  applyLook();
+  const mode = await store.open();
+  try { Object.assign(cfg, await store.getMeta("settings") || {}); } catch (e) {}
+  applyLook();
+  try { contacts = await store.all(); } catch (e) { contacts = []; }
+  let seeded = false;
+  try { seeded = !!await store.getMeta("seeded"); } catch (e) {}
+  if (!contacts.length && !seeded) {
+    await addSamples();
+  }
+  if (mode !== "indexeddb") {
+    $("#aboutStore").textContent = "This browser, or the page this is shown inside, didn't let the page use IndexedDB, so your contacts are held in memory and last until you close the page. Opened on its own, the page keeps them in IndexedDB. Nothing is sent anywhere.";
+    toast("Not saving here", "This view doesn't allow IndexedDB, so changes last until you close the page.", null, true);
+  }
+  showPage("list");
+})();
+})();
+</script>
+<!-- ============================== Your app (end) ============================== -->
+
+<!-- ============================== Your app: logo (start) ============================== -->
+<style>/* The PandoBase leaf, used by .logo. Replace it with your own picture. */
+:root { --logo: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAYAAAA9zQYyAAAAAXNSR0IArs4c6QAAAERlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAAtKADAAQAAAABAAAAtAAAAABW1ZZ5AABAAElEQVR4Ae19CbxkRXlv1TndfZdZYWYYhh1ENhVkV9nRiAy7C6IoRiUuMdGoUZ/bC0n8mcSXX2KehrgguCdgUFlmRnYE2cJgJIr6XBBm2GYfZrhbd59T7///qr7Tp3vu0vfevksPXff2ObV8W331P9V16tSpNqYTOh7oeKDjgY4HOh7oeKDjgY4HOh7oeKDjgY4HOh7oeKDjgY4HOh7oeKDjgY4HptEDdhp1dVR1PNDxQMcDHQ90PNDxQMcDHQ90PNDxQMcDHQ90PNDxQMcDHQ90PNDxQMcDHQ90PKAe4Px04xx1Y1pp2+octZW1HWOnygMEs5sq4R25HQ9MtweG67Gn24aOvo4HJuyBnWJ4MeHadxifdx7oAP551+Q7f4XbEtSdm8KdH5idGnY80PFAxwMdD3Q80PFAxwMdD3Q80PFAxwMdDzxfPdB/g9lz4EbzyU3Xmr2eDz4oPB8q+Xyt48AKs29szHXFOfaIcuIehx++vbP7ojNtt2MLz7r5VyyyGLdNAzeZ/ePIXhvH9ohKnzFo6KEdq9pUDnXrpymGmSTqAHomvd+kbqBpXAuH+leal8WJvakQmaMrqUmqqXWmYNY1qW4ksnHZMJKQqc7vAHp4D09Zj8TediI97vBm7pg7sDJ+RzGOVkSxfSHBbCMT2chVbNVs3ZF658vpjKHr25RAntIw3t62WWO23WAWl6LoM3GUvpsjhMSZ1FpE8BfF0ZDtSp5rVlY70z2fAT3l4J0OYDhnbPlH8UXWpp8uxu7QctWmkTVOwBwMcJEZSqpmYDrsmWkdz2dAj+V7jhkJ+lk7dqysKpxYXpV8NI7Tc1iZSoIhhnXW1cEZBakr9078ppCi80E7glnpl+croLVR8g2Vj2tj6TlfNqPx3640XfvFhZONSd5r0uSsQmxK1cSkvPTCEAOXIMx2zAimOuO2abx11lPirPPP8wnQzTTprGsgxd9zK8xLugrRWakxb3BRemQxsrZSMWk1dSlu/ATNpEUPDZQR0EhobZwrRAOY55hYUCnD+W/WgXqilZyYa6aGSx2tjp+olsnyT1TvDnzuDtM9MGAWR1HhEJemJ2NIfAp632MKRdObAtFJCiCzVyZ+tfZEL+IYUssfK+MrhJzYdhcWdPUYM7iDrhZkzCpQtzugs+Zk4zY0TksB6uESMNOgaLxJd42Jh3rNviYqHGhcuj9kL4sjsxhAXYJJtqVDg24Jbux2sy5d3NWF/jYxpooTe2Sppa8ZkYsQqq21R5kUa9p32d1ROjh/vHY20FOsSm0omj3Jdgd0o5Mb03lPj1aWpxs2jpYk/6RC+UfmCJdGF1Zi++rIpS9EX7ugKMMFL7YADex2OQRmT4zeN61UFEPIZBQnlmdBi5mh+TxrPuKIdtm0sASXRcY2gYhKHI6VZap9uPJpy2t3QA/nqNEcO1rZcLJakte30hxZstHHXerOKnW5XgewVhPBQFpG76tQ4PBBxr+EIIv5yQITMB83e5jG8CwkkxrVEWYcjECmKxYx3q66FyB5e13h+BLUNLKi8cmaMup2AnRo0XH5orEBphXQT91gehcVoo8CgB8qFN28ciU3bBBI8qkH6kOrQrfrx8TI8JGGygYXqCfqIKaZYAm19iccpci+uEHYRJN5HwZNExXVer52evSdd2TeE5qvZy1rdHZjudJNybm8onjMkoK9sVR0f4VOdV65jCd3Al01i2eYxFP+Q2vyYKbVBLuOM6QMDDh7siDD99nkrgXypnhkWMVdZOqO4ti9VjiumFpIJsZnbdhZemg2XWMYLq+RZtxpecRciN4K/BwKjD2KWbNbnnXmV3ucY/o5O1HpN4eYKHq7jZJ3FKyZK0Am8vzYwOsTy7x5fvjA8mFMERCjAFcEBxk8UhRjBLgMPIpLMRTfMCw7KRmSBBJSd7jciBrz6DCaxsqioEYLh0t7hWNJm8LyRqOmUFX7ix5cZQ6Orb26UDJHyN0bxsIYRpRtDJA4swk3crvAofuXSqaHY2P0oaAg9gSCyEApmlzQgajA1Hez3jkCUuEjl88LOBIZ2lqUgcUabt6LTbToFOPWXI6pOXzZ1l00KOd4OyiMC7jEKunbSsvNN4PgyZxyloiYxvRkZE+Kt52GHGNVlE7Vz1i04y7futK8IHLR9Xgyd0QFw4dKFR/MBduCwTMOc0gcuxMKsTsMC4+7yyiDIVgcVOtVuSBZQIoCxbDvaXNGo8BCmACTRDXCfDSMPiIT7/dBY/tWo4zgr79o5EkhcwFqBh4TY98oidYfvAGtlztuie0MaN9Svsr5+LidMBaDu8nM6TX2ymLBHFTB4h+PLqikVnSEfNCRJBbDVJQh7Y1B36ixYB37y+ECRxb8sFhwTFD7pJz9gXn+g9kSY5aea2z3EpNuXu2ZRAhIQi9PcT7AIEQwy4E1SuaUoZXmMC1p8dkb3WKh4xU3WwCtrdWs/Y3OY5vlP83KaYpuKIk+UyzZk7m+mD2tGMveN/SgdcYgwbVBeewKWAHuDGQiAKr1TCtCb661YFFGz/IshVxbMvH+f2nSp76Fqwljm0Co9CpWzrBF7ASuS0Uzx9noUhE3uQNV8ZNXpeonJ3mS3LMB0HSKhnxc82b0PLgiek9szfvDUzqxz7dcAKg2aWZlrh9GmR8IhGrV0QZMaB6SnJ/mWFk723qgkhBlGDvbPS82tjjfuPUr+Fg7wIrlQuLZQlIvLA5lKgmuGufeOnijOcAT73zH2QDovFebucq1qZqhzcsed7y8Mnov7rX+BYqwKLPGziiQ4TO0QHpl9oaBjsXSNQtxoNUyFAZ2OWdxMCsfgc0/kRHOjMfzTPyCj5vkiSvwdKY/jLlVKeSLASEtJxx4xgfc6KXtYvTSfw1RUhos2mlOs2HaTptzRpzqvmyKdz5t3GmX4SWPO0y8fYtZ0NNrDq8m8XtM5C7kNAX6Nb79IaAQ3BIZtJpnZiOT+Zrnc1GAQFCyz2aZyAh8gdMTCZWPQpfo0fG3ZxRBGKijaN9LrC3Md+6p76J3DuzhRFYa5PXQ4ExZpg7DJlcomIvLK+LrcZv4vcA63lOD8Iyd+Qxiio9O71ENmF6tXlte97Q7YPCm+EybpH8CwOwHvGHtjy3jWxlLgcxSgG+vrpK1mK3gankUBVM5fkaUoMMdYM1nWp5lMUIen6HglBzy2yLK0Je4fi8QZAJ4oScVOZlZk0GCNF5giic+bN36/3Dpr/6XH26QOOjXTtdfFF43i4MZoGOeDImiBNsapGV3Uu/5Zq3QtO6QM7p1QpuVNBt6aNrqW9Fb7b1ea4Zm69I03eDK6C8Kxv1jjHuratX3rpxYoGLiFB/HaTkxKrMMBf5/Rz1EI6tAWkaz6mhG4CXwMFB2GDbYpRcYt/arvpcVdtIycHjBuPJKJozCaGPft5uoe6mrPPEV/8hcikAncoVVcoI1nlHs8VGdf0mdS7uKZt+ysV9y17gL7IWmHChaccprbIW8ccmYqTG0tt5oxjZDMxr/sGV9N8bnxpH7HBo14o0eHoZgyg1PhzEdxzPT6MjQKGyX0DYBMyKQJSFb0xmAWcCyhnLpEwOxzDhUNhsz9wisgdvbOK4LBb10nsLHaiOiF0ngSwq7YGbjQyZ5BqOEbY8iF3SqR848BD6ecAHwU0+DpNBaw7lyTEMuH5wTfUhU7CSHmQD0WEDNl+fjk3b5c9eZpYU4/Tw6tCIa2jctNPg3PiTpdYDAj4tZ6E3wpcGcjLRWHhiDWBB45CA78Mg5zE3jqrHVLcbsdp4HXVYzlmfCRQaTDqs+4z3fZkzP3jZd+8WcSJWd4xFZIY1idvZZKSKeAxH848GQi6z7ZN915sjMhNZG1MDWSh1F2kwAejhzMp8PV9iqPOxX8Q+Yi90fQwr/cIRg5T/dHlyfxRGR+eRMOQhoJRDix6pkaDAbSfa0GSYZz/hDgoUUtfUeE+3xWmNxh0adpBM+krF3DeSMpOydD/igSTfe6hwfpHB8JIaCiWYwUIAEZvjvBCkKFdJiOYcERz/F2MzFlN5lUKOSgpxJn1otrymDZgLQ6ls1sDGt+XpuiWOGVkSfimJ3CZdwChhyUgVIqi2cJQ+HHb66PfRABbNpOU/hk4nQvLwsxoXQY9E9+yDGw/sZu8vx0EGGYeSQBzMb8d6XGDNnnyhd8wUQ8Vqk8b4C3k7PK/awBEXSM0Om5pGcycbAewVMTS4fXGlOaixrUdob2iJhY4mZCUDTprxvWeGxKj1W+Yj15IKioZXRlXHB/S2VAgx53fV8qoUUAXwk0GxPzN6POfhoL+kLsmOWLXKYHVQGNuEb3GTc9l/ZaK93yA2fpwEdmMnvZaB3Lu5iCvtjzca2h1O3/maZd1bTpFMFS5Ce6a+LCOJ9jqr35lMJ8vGFg2+tQmqid9bxtWlitsxyjOW+UdtMmf3STvNaLCJ6CXqoBWirvfH1/FJ8rS5kz0wwEygqTOLsyrIQSpjFKMCQlZIO/3lesjFdd4mQRol8KSkCJU6MCRNwvO6HpnDYP5hq96ewa8bTHqzkUX72zvtjpeqcfaP0559NTRUvuWLDOpHHXp2yUAkuQc0p9Vpph6qtGRRE+wKpPzp89NIGDxxP2fIDs3CXCya0ZRgFMqjlms7nCcFUH6YT0Ope1ilf4ZHqqM4Zqbwuf/v15kVdBXtNscTFN4EVJ9z44I7eZg9GWMKGJIlQqSV1iZxoKceB9ACG9M6CBAoSJpEjMikWKPLy9a6T+nBpCegoF7L4H4F3003I/Wfc8L3RpI9+3pcFPQSoKywwhf3+3NjBJ9PkmWtzD1K8XpFG+5jUMxJiIwuVjGVMIq1ksqqPGbg+cMR8u1kG3+0Hsp+RdhIhaJuEhEmwztSQgyaru9X8xrTmj3nGE765BWuvKhbNYeiJ8WJp+GB8CC2yjFNaMkiiIlUm3udBEUkaFGq5RqS3IzClGEeCmZnMyDchsyRNYAdwk4h0ueCApLR/jUk33W6ifd5jTLHXP6wBHdn5Kez7FkzvHRhVH7/C2KFNuAhCc1FWkMfeWdR5AzNmYlUQDEJfjjSzlFH4URLqBICXuuLCYk817mOwxqsaN3cLGaYb0PQtP+oAcfso6aaqOvhc/KbuLnMswSy4lBYMrBqXFt5RnG9uNSmYIyBBnMJEoJob+NVqgiXIzyiURfKz3EyxXBIZPxyx7moMKQ6O0l1f6RceSYuAoDAPQP9zvN261aVPfF16UhES9MkFhbiIEjU46NjHo1k8zd6adVQ7JROC1B0sx5+LwVupuHmZoZOLiFlUMzkx4+eebkCP38IxONxqzClH6Ts4pKw1GpiQkB6SUZGhSEBC3Sxux0HTpJMkaQN9Q1meNitiRPj8WeJg9z018hjEOA8uTVu8o+U23IQn4M+4eK/3YgYPe99iKIKNFW111wusm3uwTZ/+nokGH6vvncW8YJ/IpnyRKhG5SCUtlw8MQb8cbJQI4wjMy+a9QR/Dk75kQsdMw4S4W8Q0mQqM14TgxvGyjU5f2Vg8DDvVH8kHbjVKtA4bMWTImQ3MSN2HDY0M+ZA49GaMInhSHn2QUvRkIirIyQCRyfEySWPxxEazPZ6Z64OfbMHGG4MbjVn/Q1dY+mpjFh5tkjLWwhXnmuKBeICXDDn3xFe8QuVDi9VfuCgQsaIxUCGr7mpCdlbNYIPWWavHbK5NbfMwnYAOnmy1x5ITi13YSIXft6EX9Bpq6mqxnG40qLQeGzo8yGCG0rK9fRo5AIfkZ71skCM0LEfaEwgt6QUvYSaC1CLPaxRmKQdfxBVzG76PwX5s093/2AxiIsMufa0p7HqENRtvMemWh5Ahwj2fHMc++NrRMA3ePWqmyGQCH3/CERtJK/Ukz0Gy98okZY2LvVUVGI/SvJfHwzcsLYSdLGihC9V/OQ2M5jurrIggYUIeaiCiBaEpdLpagScrlkhGOv0wwriEIC9k8CLhgiKPbPbaniqgJyRwwlO/dPO9xj37izTe40JTWnyws/u+l+Xona/gpVFTEfRmslQK86X+mpE/53QzW+gaiJHk4398WjmGpjatNePTEgjohtpNmd7QHK2Tz3lnNO4rsHFhCOq/cNYkSwngXE/nGZCXsyojF4/4XpnRDFQZgeeWo9AiFpDuVYBQRONMHkkygiACcQCQhRZr+pKhPpM8dQ3eEVwc9RzzXRPtcqxJNj9gUoyvSU8WCRLJUihAPIjNzhmhlnk92biFdmZXhGeWLxLkJVW3T9DUipNa1gpZTcuYiR66aePGIiza+Fw8NNkLXXAGac8TGl3bXntKFDKrrk1LC5AZ3MAmEFovhT07Vu9APLmCsMAsrZXr+hUwghXQB2ovaIcjuEUOT+Ck+k0rcW875NK5R+HOEHMOT34Nizwx/uBUnegHDZXK+IgCaRwz8po0HqwBn7DwoEHimkEZQRLqDerjlGyKzmrgFImHuyBZazdlSoJgVqZlFeLKOTzO/hiNJyZER2h4wZnkoFQISEQKOXhiggGr3qLdcDO24FjcD6FFfbFnYVwQTT4EtZ46tHf1Wn25Ein4hIeAApHQBWKRi0LRhVJkR5AX9/3cui0PygjI9D/q3LofSH4mnPQUoR8KEJE4s0w+tTiTDJzJEytIy4c50CWMJFAi+AJvheOnLOypfTcWj0ZJq0NmNQSL1a1WoPJC16TJKT+rCyelaPtKs6SrK76qULAH4euSfao0jizyQZSN6BsYvhPEkCDnR3Evy5A99Iyxe1wUOkyMN3Nk5PKzIPnMUIVwypeQ3gtCIS8YocmNYZlmdu3aERaO19MUiJJ3BHGdPfUd44Y2QgSkC09gFPnMoxAkWHOes+B75KyqUsaDWokzo/mLTniRASOwTrw3jqr/gAdV3ZnI1kVoiH5aJ7VB0nQCWtzboH/cyf4V8eu6o+hO9M5nslfRBvXCcWRE20+ka4an8A0a2hS1T7f9j4nmH2ls7964EEJXH0gpLGt75kk+hIOOfwxK6qFUSwmjgAdEwR6W8kOZXi64ANoUaynMwleYeMlpeCK42aVrrhJBKg2lPhDImUZvAbPkIyVqL20MSoUzJ0miOLA4fEIdsabDJoXYvrLcH32N6zqEtc0O0wnoSbmGO3kOroq+hN2J/hMvhx4muxaFNmMbafv4CFKhjA0rONC0WMFydkqofvlZ9NLrTbT7Bb5nD1Yq6IYfDSM39J4eUGoBmBFlry46mQ26kWSo0cK9159aFxWtW3ets/1/wLiaBuuFw3jtwwdGYj9zfRQxT6FHycjx+HSNqpZmjBZIsNWqAajdm+cU7W34jfCTtGACZxqsIVOgGVN1bhtAL4yiz3aVHH6DT16Tkt2V6RQBA4/iPrZug6tketpT+RIQCOBqoEs332Wj3V8rN4DkJ0gEkWDzD07IXwsC4pAkKT8ShN6zimFkC+BWgAttxoQI315ZcKSJ9zifD1LS6tovww5K85dBRi8K/CGzhoUAPtNCh6OU5ZWxQD+BSqkDMU4k8Eec5bdbcC96VGzsjS0ENXRMfWgLQA+uMAfhvv9SWZwvSKs5xvdQvjmlXWRcGZo8ZMvXrzQyMqRICyAHDzbc5jtNNPdQLAQ6GONbjGJAw+YVFlUV8pjMekWKkY+X5yExTH+cB1gmj4aIUKzZeJ81hR7rNmKabut/o3fGE0YpzdmZi6oIOUO29tiaJm9jUAv1a0hslZsNLckpQJS/4YJ3DufjJ4k+0ihrNqfbAtCRjV+GHT3nwJF4t5VIExhlYMoaUPAhBw9cFmihdLu+KfyNXmgW5Nv+3zpX2WKipa/DbEfIFz7P7HtpqgvjVpJo+4OEeBXMMhv5qkq4mWY+EsLCA+l5Y4h9m+38l5jCXhcxwyWPf8kXgEQC6chFQfzUTg0JXyhHHEI/7amZiY8v87J8/ZkjFsmZl6HQMI8VQM+P3wjnlOIL/nDVhG4SKc6LRGS6QlsAGlP+L+AEI9wr/3XOYZtwvBlQxIbhvwBM3UmaLAAimpZy3JQlg1jGeQceOb8eX/fcM0ODEiKNKPmynIBgipD8UF5rQ0IxGIAyzmVLKmRRg2wcs9e7sO55DqfsnNl4u+y14UXXlAkLZZAJwUuGPOTlDJISplmeD15vLS+rR+BnWlhqJMLORdIM++0np7Y4tAWgMSHb5b2Zayr6Ony0PWRWPTRK7Wu4oZXqmgUC8E8Kt+FmzHYcbqOFh8u4NocUANbL8EBTGwAo6mfInRnVpOcjkD2/WkI+znvbOS/A4v6LRU6y9ivosYdQIJckziQS6TClJiPk1Hp8pdEzCFQP+X22t1W/aYSCdZJCykbgwRMzJfFgyTpzqoFh7RGmE9CZn8frGsw1D4izKUGkwPN5NDGZJ5CG0dYJtAIQfyMorMLjTeJNmNv2IG7KBvCgBRvAcByurcuGl0/IUrE0xbMHmzwHQawXE0mVhOKCCSKIW6HH+74HezXtEpm+37v0me/LeB6FXrMayYxc8KawtmoINISuWoY1ait4MhHS0/rLSvKEN0igmIzQK/IQdwbz0iiyP4dIVZazZHZGpxPQE/YA/Op/eF2dzwZkw4VQa1xkCI0/49mxB1GAlW9Mlvn2EQkiCoehp0yKN7HtbhfgsR2/EDxNjQdZ+UBm5Q35apJwshwEXgrjiAXgSE/Zuyfe5sYbKSx58lvODG0Fub8ZlEw9UEBYQBVwKaJEPGlYHhKCa6b5Uc0sC4DPSBEJpuDMhCcnKS1mEkEeniLnXp9sj+NUAdr7pt4HwU/1mc2k0B4VATAbhlLC2E7i7E2lwb0kaRuZqeBdl8+Tl0jJRqskIJKzUHpUgD9dvwo3aXglcf5L0ZrsnXSwIEqDODIGwXIiAEJaSwJI+ASwptNrFsW48Yz2fptxXbtbM7TRpU9+I/e+YKADo2gXOyEfMuUvU4VyZlOnnH1BzRZ+U/hqZvaqfTjnql9vPXm86ghz0tuicoKvrvYJUwXolnoAPu7KvO7bzcuvtaa2KhoK1HMORjk2cEFLs+EY2Og+IBIuiGx4EMqSjXcKSbSUc8KIhnwBTE0ACiBV5Yk41eKBIkLkwHwt8yiRiwQ770d7XSpWVJ68xqR9j8lUXT34AyCFHYeATqXx6oNs2oaLWMZKUQ9MI31QDQahkkoEy4IQrYLKZCl58bF4Yki2R7oS83jgaovTVAGavlJ/TdoR6DzxE8JBDP2MnprjXM2SEum90RSYd7O9+5r4JZgCm3+4TI1x6CHNI1aRn9ahLwsgzeQ894gzz/3eRdyiq4CfxhYylApBoCI7s/jJ2xCKhQnKRB8ZhZCC/Id72UXL3myjuftb/FyxS9deIZzeFEQhPxz8mVmUJym1nTQMGFJhqkTqt+h4Ex3013iEfoLX6QlQxnoyIYeQixMNZFbIlqh+AyKbi/wwB/0TbOSoE5k13lkcmypAt6zKfKMb8D0J278GmeGM9sC/BN+rhDgaijMWbt11Jj4Ceygf/L8xFYfd7jHnq61HPhlmMCcMVyjDVPqw3dbtxsw71NpduehMdSLKABLJUcX5s8aFjAn2dKAXBhxk+IHftIix89Y+l6IEYTPe+O57OKCHtOATepQh6kUyz2f6CxBxXkn8rTbuYrrnm03huJXYBB313PRjyORmNBQO/TlZXhp5VYUvpA69sEWfZEA815cYez+P7RRmPaAr/dFbsD3BQfhGRTcL17JnkX80iHxpMzMfkEb3kj59g6msfoOJFi83hRMewK7PfmNE/LRPABr4c2NvSmGvlG6+jfIte+nasIOl+BADggPEaQdzG4qkWAmZELJABBwWlsGOuS8GJvGMCO8LWvkNIoAPJAJAfwCbHw3LkWVcWgd7uS+1m4+fczv0703xhP82hQOwm/+T3zPV1RdgTTUuxmzu0ltCGyVkdiAFHVSjtqvyzFwUcTUtXuLFC4/tFaYL0OLO8bqGv5GNDVn+ls6VIG0UGooSQ5RloiCX5g5Dtv9XpnL/K3Gzt9IUj/6ejY9dad3CY+SGz7eoMrJxASF4o7rxPi5YwrDjHCwWmgMyXkdqADUxeEUCCEQDBiVbbkCZgf+6SjMv7jFFbLoIzNnq5vtN+ekfQS8SmMbRZ0PyTZHJhF5U3nHb/WhXY5ZdiN54lSm+4iFML55jkkf/3lTueRn2mb4K+rDFMwwStwg/hz1IiZHe6rxBdbYxoZUhC7YkjbEFES4eKG2vMF2AhovHF569xuyKFW1XxjFes0o5a0tPqxicpbEgUxojyGYcIWtDvPMZOQwjfvlhU3nwPIytDzSFV9xv48P/zZjuAzDE4Jjbj685osHPshk38AR2Bv2piebhxnLhMf7VQnafGlQ4ABpwK+D1xcxj38os/tUCljsbu2Q5Xq86WsCbrMGDlMoQ6AXCwqHUMt0oXWTR2EUnmujF/2pKp/zSFI68GtvBLDDV/7kEQD7auMe+CqP7AEAuSEFTZnYGC/wpl68acJZ65OrFIuaJ0Q77dOC6s2Z5jqMtotMF6HE7o9hj3tlTMi/l7pgeyPR0fQPIEktmoUjaQaI+xmxpM4Ka+8GtX+Uq9xzv0se+gPnf99jCST+10WGftdxzGYvcwqQr1ghFULflTsrDCryzRbAfpEAgZfrTsEffIypVjVIW8PMHUaCXck3/Yy7edKOL2AsigwtU5OrgTAW/DTBLEx/4EfTED5j4ZXdH8T7vxNvft5vkoVPTyn0nYt76avxGLV7PAupkCayXKj6gqLqIZjA/FySb6dwFKnwwG2WWy3OxjPTigVWFV+bYZn101gIa4DhdUFXDhXdmrmeRvi3rldAzhkaTU+CTL2HycAiSbjbJIx905XtOwFvWPzPRgR/Hsic8TDnwE9aU9sCPwqYkw83VHQB44uLdluPGC2uiiDoEipF+twEc+W+JRnOFEYYVlp6G3vZkEeWe+paz1U18dVBuSqtljI3jxbzBs4VjbrBdJ+Olg0M/F7niIpv+/u9c5ScvMclP34yL8sdQBeW4SGWoEsCY6WQkn2i0U4wJB9gkf8FpnhU5SAcRjPZiMP1Vt8rsl2edzfGs+rPNyMEV9i5s83oSlzGKbWy8vLWME8xsmFzDscFlR04WZ/lC7AHJPMx4ALrWLHujKbzwU3iYcoi1g+vwy1JfRw/+JTOw5Unb+6qfm3j+C83QT05zZstd6OUhAzaIyEwus7xs0eWjXjHyWcRZFE5KlI673rilZ0duYJ1L7j3W2aG1+K3BuZhaPM64xRdgpR9+GXbuPv5R4Za7XLL2a8Y9c4Nz5S3hoYtcmmFUQdkUXjOkFmPF8VFb9MwsxhGETXlDXj1DRue6iy4eKJtrewbcG9thCm86dx/1XmryiPHsGn5V+7YJrUIAM5o1AkpDlohFUtsyUyMZPLCMoIBM9nB8h+/J75jqplWYKfigifZ7vzEHfCyyu7/dda39pomSrQAPXhvd/Wzsmn+X54cYwRFTmV4vWwg8VVYmmAGgU4DWLP4jwZPbcD1n3GzpgI9hB/83YcYDG8rwW2Foa5quvTJN1l5lzJZ7ZWzPfP4ovWKXmji6oG6pqSbgF7nUQEiPeUWIS7nS185k999uiORD3r/QQzlD3CDe2TO2dbn9Qfq7PPlsjItrZqNh22+ML+otpv/OHlpfR/J2wmRpMabodRzZoNrjhMpkDUYAEBhsFzYYefjPfAROm6G7tq73IGP3eT/G128H2nrlWsJ9mbV9v0jT+zCTUO0jwEUf+SXQFBHHjCA7s83npPg2iA//hrF7X8LJRLxe9WsMTpfgsfcSP+Tu+22aPvltTL1926TbH5UbxmzKg7JgqJxUA1RRExVLHRkFgdZHioSArMFQMS/YGGT6OgSbyaSVYrkkQe//cd9sE9yovnzOeWa1L5z0Ma940sLyAoL1+azZEecPxg9Vo3txY3I4gLXjrqICUTQm57vYcPxHVDslxEKDEBCsJgjIw5M2ntAQ6MjhRDfXWOCBSuGgT9t4t3MxY2bRQSZp9YHT8MDlbhQC0IGbFwjlCT4oh4GCQtSrwBWBp5XxcT/BuHcOSkCPR8q4+Fx1/c2u+sSVxm7Cg5AyFiZRNC+YIEKuPWYhQ2zOgOZV6LUp2aF6eTpekQySJxE9BANVHrMZlJDF/PC+AUpwpGXPmkr60p4LzGOIjycEy+pYggGS542sK55cwrfQ5GRMCbc9w/RhLPw5QKAmn9WXD/JwlhI0hGb5NszRa6OKBA9BLyCIJC+ZGQDWqIiv92cfMulD57vyg+e5qPxUmvI7fxFuDjmSJzE+XkNNj0oWOUKDGIr59ku8z59h7+d58DMyKltN9bGvufK9p5hkNWbEsI6DeU4uFLzBRwHkk4ivn5jnrxoU5MpDXDJDJTxGWRAuUspDCOLqYlLAgygIqWC7uI3C8I+NfFBl9/Puh80TGU/zkbx05fIG+lTNNC2d5HnWApr1emRtck0lcbfjh6KANLgeTiacxCPiCh704z3h4e3j2pTCQSDyo0UQIjgQl1N0kMyBAUchT9yAx+dYo4wQ7fYa3MBxq4qadGGDMLFFqCQHMoMGzm/P2R/LUV/rhxZDa0z53pNM8vCleDx9N65VPEzhzAurFnjUHi9JhOIQLulQTX9CHiICYI0gzZvhjJ7sQZCaxCwJJJOg1uPsWbNcJeGwBTZ+1V5m5GF4YGzFSZW3QlYmY1YD+ph3c9lo9Hl4GxCT1vIn8bYHtvSYggTfIn54EUDPaoItQFUAHNo4c4A0ZGhNjzyyoAnxJla64RZ+9Toz90XWYqtbP98CeaH9Fc3+6aAXGawU2mifd5m0hKk3uUC+biIufuKqeXT60JKzoda2jIUvFiEhlbfZ1y+jlHpRhK+fxnj29IwhkI3fLhqQFncpFcslIELjmYYAyuCXVjWxj3SXkms9zew/zmpA031dJrkfG8qsR1Rs9VDVZvSeJ2AJAjYCj7V+1Kd9C7Kl+AmBbSeN57kE+IpGnPkcxG3B2pzBpwDAorWLz8rEKJmKowS1S6Sjd3alZXj59W1yf+cGnsY03JXOFiG3zuPgzNDr7RLZamYwzZcwoRm+jmK+5NXX2NvguTIWJL3dQThR7ZEdCP0p048yPi3EA8ivcPhXRzSLE3XunZV2ltC/oL3kJie0RTiJudLEoa0JKm2jOoAp8jLwUIKXwt7YNzTFecD4RsUKjjKuo2dXC2W0+DV4jNgNWl4+uYBExk/5SMjLr3teYtKuZRxTGLv+Wpf2rQGT6kKmV9UgiEky4B8fhoyMEQWhxH2SBJAKejLwnHH4nplJXySyCP163wRhQZP6D0xY22/W41YZA/32CbMe0OUhcwZuTJby+UTmVsQ4tvPO9y3PYiFQJLAV/b9vwNDQ5KvBBAT0gNBRqNfgKQgTZGH1nbDMe5GJdzkCg5+8IfX0Igi9c1TCL7/u/U4uE8HiokFMy31demYOPbwOgAp6/cUUjAzK9YLJrGREhgyI5DMZl+DhSRvFB6IDMZbLFY5zRossxkmbDayhn/GQr2fsyQFae//cs8wzoqZNDrMa0H0/MsvgVv5gJtZ/BUQSZfLhgSG0RF0eEvKPhmW+1FIIQk/m+ep6M4rJAmkRwJduvhNPFvvx/VvCGumzLH93Wy4KICZIxDmAimDHKqdoj4usnfdCuSLS9SvwruJPIQudNS82zyTiVaUQhiKpDg6UGDpdzwPijF+EiAgcUCBo5jnkkdbnQyoQzhtUylOtmR2h+X1BjRnyZDbUOPx8QHuFWQ3ouBpdjA1mDuA8tLSVHELLayNoI6K5CHnJ5gFx6aXkjIyMzpdJM+VlZOXKDAo0fLr9N/jF11+KYIu1HSlfoKXgDG0iyesjduK5eOr4p2JHhO48fZwr4gKYYKBiSbggh2pFNdUGe6T3zPegJM7KAxHzMmYmGJgBI3hhYXWf8GATSrMLHgzF81HMcvDjn1v4StDe2adyeuQaxAqo9gr4Ypm9Ae7HSnjYhw9/HUqmpaRRvN89HNgwvpGymoCebL57lpgvykXJ40X5zAw/Qukbm0eXYInnpjud3RVLSTHssPOxZRgWNuUFUo7QErjLzsGWYt5su+2njj18/Y1gYOVJLgqxpJYpgmAbwS9yg31qL3i8dai9LwIvIrzk+Y/fO7S7HmuiRWdiCewLsbZ7PWZrfoRtGh4WnwSV4M2Ya7olBun4pz/wXPPFDYWtTrIqIxkyIV2zG9AuwpI0fF3ie0RqrVVHY/g+D40bvmN8+5CAPkJgNGs0JLRrZEsFEqFjIoDHswUZyGNMGhfLSW36YSwS7raF3c50yRYAWh44eAlCRhnovQv7f4BqRUOKrb1sij1a5MEJsiCQQKIpejEKwGhnuKJEpxCS1ssXYUEVhw7+wkYGZ1P4rVAoAcDHm3j3Nxi7GBu4wzi36Ucm/cPf+R8d4oUma0LIzUCJ1Ml4OIshqom/WShFr+5fafbqXT6hhyoUPlbw5oxFNY7yWT3kwNZqq7CQB00Gt49QdcECyqWJpG14IHFAFZlZyn8S8cNTOPtU47GmTC6mbVjCMPi0ENndzsarSdwurEYjmODLr7udYeNdjxPJtv93aRp+ztjr8jZRiMRy7DQqy9OK1pWLan8ggrlYGeMwN/dFeDH2MlPCq1jFY2/Bt8cx8hZL9b7jTfKLP8ciJ8zQQLnFWxIy/tbKUxKNEksBgcwZUBocihvYtFRwS00S4RWb9gmzGtAPrq7eWa26G4oF+aWT0GXSuQ1olEZQBGgZv7YDqWZlrBAFcmlHKcMBCZVAMg0ChMF1eIvlAblCuDm6mX8IiilALeEbf7GJ9n0fcsGB3jt96lt4KwqPtXln6cV7YuojK5XhE/Cj6nAGAcuUR0qQQQDjY7r2wm6ll9ri8bfJuunCAR/GTef9pvLAqaZyH9Z5r/k6bmI3y7eC6KYo6tRPkCdJ6iACmFAfil00DGL4lo1xr3NttPn5rB5ynHaZqT57nftL9DFH4vH3PmhPrPqi++UgLSEoB3LDN7Y0l++NfBtJW/EAHraZNJ4kyYmCUMaI0LIMQbJx5g0a1zRXN9xqintcgLe2eyI8Ck+rz/5cHr4IWtCdRUtegRdyT+PbU3jDFLvwY/UcwSK2QDFVe6mIUS0vIMkMmnyCBULJS0Ru7nAyJbzdveRk7CF9EfRgjF5aYF3fb131N58wydp/N2ZgjeiKMLShvZSQiUZEappdsCjn1USbxA4lxlkYhQFRlDOaYufRXlNCaVuEWQ1oenDBeeZ3/Te6N8Wp/QH2iN5N1uYLIuBtaTZtPp53DKSSkEM8G1QvCS0WWWxgMgSRyiu92LPYEas66CzG0WbRWTb6/T8REmh0z1DY532AIFc3QdLT33Om71F5S0bGzKpEgOQTIltMRkwVsYhPZZC2eEvV7oKfyliCH+Fc9lrcaB4UUVW68ea0+jh+XXbjjzDQ5fuE4JHXbMAmCCV7XiDKw0VC8WJfroJCyUNGg0SoPxcmDSXml1hrt0l42+AgLm0DO83ACnNyMYquRgPuLm+xCPJoeaiCNIqvSWgPSUhPyJi0XKAGQd1dfijz3ChTAZKPA3ro1HWb0on3WbPwpdZWt7vqvce5dPuvpReLFh5lSi+/26YRZhjckKviqz/d+hDARrQxQAYBE/T4qBgRitENhzLTsw9AfBY2o3mDiRedikfPeCe8vMWlT2OHpSeuwqzJA3LRyaN5OIOmSlD+kJElkfbfWHoRo4SFShDYeZJrM6QphtZXEnvBnPOS60P2rD/N+h5aPdhzlrmrb1V6bimNfoD1PXtiXSefFghCQyeppLWGQbm0W67xsnQuj4yapEifQEx7VCDQYg9ps+UeR0C7wjwA+1SXbvm16I/2/lObFnpljZLZcAvyuQt/UA4ZlC3XX1AiJ2ZgqELb+SqW3fUUE2HTmGjxGVj8vyjiU8Vk+y9Tt+47qXv6u8Y995jYxYvBv/BAmWRmRrBZlDDhszTiv5yQT3Jk8gVxMYoFlCEOJHXgxamEFY4DA+YLc85vHzCzBm0DaBo750zz4MB16ZuLRXsd+q0FmCet/3ZF24Q2IbkPzGsM0ojI9O0XWpmJRuJAQKAABMnmO0y83/sERoVl51u7FtNyCw5xlkMCjO4xlHGVxy6HGKCRQJPgx7Qh6kGMUQWn/eyCl5oY7zVavExg5x5GfGMQXE7t5rtT+8QVpvLUD/D69XY/rGBvT/OgnSdK1T43k818ukSqEfTDFOlqBexeBKNCooxS9ZADsXjsHQ+W3R3bt7mPC8nEDyJ54uzj52wrQLN6PeeZu/AC7d/g96L+CbipNS9cJ00S2sXfO/pEhi0K8K3NCD6h0ZURhD7Ko8RwZgAdUJBufdAUq7jhK+yKHvp49KTL8Kb2O63t2sWv28BMiFt/mwCQamp6ATLdyqx7D0zvYX+OZRdau8sJWEHfK0bwZQCb9LnKIx+27vEvuxi3YbLKFCv0ZGzMByc0I5jMemi0ZmqwP2SQQnJoTEN1Mj9kAn1NoTPG1hG/R4fx9t0vmfQqu7xWr2CKj9MBaPV7yyqHrTr+PUrtxwGyJbgT80MPkc6DqqPnar2j5mbj41xDqmEZjchArv+uhhxAg4VD2ISG6zIWvwoPMxZiJ6O3Io4tw3BhcTiLt8bRGZZrbDqkKGBIseQkG+95oYuWvAZTb7tHaoftf9zx0brF7xRy9qJ42F+5pAcXzNrL8cvIz2I4EuqEDpom+OsRsVoCuQ0hqxvrgDJ+wkl79szIrOemQJE6gN+UfXfPOenjzGi3MB2ADi3SOtcADAk6rAqHqf6Gh20WWk3OoWeiSml4f1YKQadHRsaVJ1SWDAliOvo6zBumG24HOF/lv8UP+gSwjO1rKXj7b1zy9PcsNo/hhqDAC6QsxJBi6Wvl4+Ye5l9OoSl8cxZvdidrv2HMuhX44YB11sw9whQP+oize16IPTmwAc4eF7r0158wZsMqcOCa5R4eAtRgHXQynR9HZ2ClvSgnpUR49fBfWP2QRKIoDXhmMYYaLhoq2yt7z6neJqxteJgOQNMtGZYQpy8Z8nk+p8ljXC4eEBWrS0Gemx4IDQbxwwmWvKzARwSIYo1vXqZljtYngzWkBVSQJw9MsEdHEYCU5e+FBRz0Up+trvk3V92+2RQX7mXj3c/DDxBd6Oz8Y7GYqUd6Y/JzoX+6/ocyR+04WwHk8wYNYHUWu5BWf/YWax//vIv3w7YK3HTmuJXWPHN1Wvnlp4157rd4Gx26OE/nza95yxtOM2kpLrA8gWRKGRmkHjgLhQCd1oMF1wwedyd4C/7qmuD2i00XoBs9k/d4Y9mY6QHcLs1xdmMJ66Tx02McnYaOOic2a1Q0aC5IY0tXFTJ506TdlICTkEDIiWLC944YR297xMT9azCYPwBKefOHvTswrjZDG0zh8C/i4ccFzvbuAdQBr5ARpZU03fIAtinAk8N1eE8Rj9ApX2YqZCuvYB++bogrs3W1SX92sUvWXG7jAz6S2mVvjEpLlqfJbz9j0j98ETef/RAqEoKNjGNIBNbaqNrnoUDKNJ9GMfiq+YuUbvLSODVpKnFitnqqSR8pVkOdNzVzKs55pVMhf8pk9t0QLy9F6ZV4gri0nBBZHOf6hvRYzlWN7tQk4uLdQBtaVwiEBKv6iCuhkUOoAumRz/6/cPT3TbrkAqwOxeVEQFuu5IlwX1eU6TbiLa4+kybrsanMU980buP90huzc2UXKQDzRgZwIj+nixSy4xLy7JJXY3enT2AbsVOidMtDLv1/n3IOq+ckQBHZoE6uBon5ktwxCJb6IjunJ/gEynwmzIuriXtj77lmMm+piBtzBmg0r1nzWn7Wi7blgpsQyIqPVPkx2eeck6wcTNwrsdPsrVgzHWGfOHmSJm0D19UJzicQZ5I9mmRLQweCcPKAC4m8JcyCbLf9ERESLiBI6jIp9kCIMbSPtt6dJj9/Vzp011F4w/vd2LP5HhjHMTAGJ0B0rVUhTEFGe3LqpA7MQOu49TfjbfHTzdB952CSsmqKL1tlC8dei2k+LGVFl4o3H8gMUAbjRIPX4o/Mx4cJn4EIAxI+z18V6BL4wBF5L5fiiR2obEbDTAE67/3g8XoMNuOVeeeaR4pL3PKhqnkv2nYNVocRMZAnt0r1IjKNaEXVKFEwkIOYkBYGW66cQgS4RBn++cCDL8AKDyDMfTvSofUueezf0soDp5j0v04zjov6uToPRLI7KAQK3rwwLx+epwzRhRNE1wWm2e36jRmhdP2NrnL/Sa68+gKXFhebwonYb+/wf7Wmez/ZP1puHDMJrFCQH/Ior6YDsVqC8ez6RnarhhyZNXWq87lTEKdLZ0NotCPv7qbs23St2WtOd/QRCLoET7kWAuQAjMWQQPo7HS1AVhAtaAqiszjKWExrGA2kPu0zbGlXU3j5gybtOYA4t2bDD9PKIx8xybbfGazS9GNjilU5Wc2ySECav5D8DVwo0142p1jFyMWG/JT1wsUQY7GS2fPt+K2WQ7C+41ZnnvyGMf2P4sIhJQzTrgrXggaVpWk5S7VwiytbFpgt2An1FfNfb/AIdNwhV8EdeKl6WsJoRkyLAVAynA0TdsDQDeYQ7ET0F2jSN5a6zEIugeSaaoAvyESD4w4vAJ0RqSdB4FGYqza6fX8zyCLEueZ5z9ebwlHf47e9dRtuSpPV52NkgMfiVKCApCwRW6uGSKcuzZLyoFIKRUS4iEAkdL5n56hCknKmpYgAqFxNWpi71MS74VcKCvtgyep38c2AXU05iKdM1QdjJahOn/JHVhHXB/wxBF/9ce955j/yxeOIDydd2YMBmpy682hGTJ3WesnD2TBpBwyu6DrI2uQt6NNeD3WHdJV4X4ZloJgjRhNiUEtY0xB/pEJ+fIqYQUsDMES+gAOFCQbshaOuAajfgDfCyq58/+ku3YAxMrbaZY8ohKF3ZeetldAKappaRw45KkIN/0GkxEUWbSMZgIs7UwE3flMQNqCbZc+sCvUMEpKHuoXqeD0wPUoSu7Xs7LvnnZtM9GZQNTVWK1eZxqKpSY9kyNRoG17qcDa0zBHPYNPHBUnheCg5E088jkF3ehDafBEUdBXZmuzNEPjVT5Dw17YAdQIez/9MoQQarK7AdYGCOS80BWyQnhQWRHbDDS598HxyZQASwGhtAEZWgtcDCXisHUCEDMlDtDbiD8zhRHso059JHQpUFpNKy4uPEsUIXFrkywpzujMR+FXmoonKFfOroUp06fzzq1gfO+GQSc1JUIN5nrYwnCHTpjwoGs2Gljtj+0qzBL3pHnFqFkXFeCGebczF13cB41/OZ/c5l2yNo8JABXvsF53rxdf6awDKD2BH/1J0wF+66ND/g4mFNK3815m4UbsZvSS7RG+mB/SO1ZFSRSYSntrXXocTLCZnviz4x58U3SpHCxvTIZ/ZDGSrF+wvwQJmG7Fm47tpmn5o7nlmnRCP77BjRUfmH7FaI7NMrGQ8Rk1Mw9hcY9kwbc4YydT+G+11XaXiue7oO1Oz68sjs/GOtHL/GegF5c7TswXACZBYI1hd6yFzVWAU5ZITssUBckCGlIduPTMIfS/ky3g/T+fVaD/sU4pk8oosHL0e4cTXgdwAVqr2H3tWpx+zl3E0PqHg5TXP6q1onn5ClOxeZjI045RmaMZdB+JDP2Mzuyq3MIiwYSOMwV4b/wJm//Pj5PVf9UGKWitnQppADGXSpHl0Ic4yLWfEXxGAnUgltzBnJPmUkNdKeE358YkQ6YEEpJQi3P3xN7xv6+lP/9ckwEzZviKqZZacZxLQtZYY2xlN0xIiASaZVAI3S4QIcMObwjEbZeiWuYdi3H16Zd7xLolKUYLfPUmfWRF1dWMdEh7mUIQHkqDGS88jmIXUwjOtYFlgYI8rpMjKel9mBDjzxpJBjJRokMFMpsnPOEOuyMtHnrZu4MXQCT/XRnvd9dP4eyk0X6pAM6c6aJWnWs9o8lteWbRfnUy0u3xjA0fSK6sxTDOuZ83PnzHj92fd3XZhtPB4/NDPhtT97qPgSbYOVgtXl9PoPgxF+W5qzY/SfDiIMp6onBJFVU10nYU0WK+6UEDycGkK6JWTxVKm8pCBKCdEsqtDRGhlvTx/9CSYLu9WcZM4qwGjiVC1o9G0tKzWEC0V25QwVlYrrOfRGKXJRiNgGdt2LBqWjwZi5Xc/nnsoXve6eCiJXPrsPab68OtsNPDr1PZ0v6tneeWi7t2qpwA270LvuqGrhFtNbWKpGftuZAxntfTCnjhfTOBrWkCMRAZmLVDj5KzDY88nFRee0HOHi0lYeaA0LIjCficTuQlUzcNaooUzfZ5JQE+07hNyKJpShhg858Gs+XXGhM5ysFL9UKGQLsDgIk2futKUBu6xFdt1Q+n0gf8kvT3GVErLk6+mrnAq5nFvxm+SA9R+oq5OnhCToeGDJEEsQAw0jMsHYOTO/nJZcAgCQ33wFJKfMbIkGE2BiNfkgg+zk5yiI0/fgL3q2c1G7PfymjrmLW+KQYxolrKFdOqlFoqclKiJ2tPQtNKx1eU1WtUI6sby8m3FowCRH4MOr3JjpIKhRRzZASyoO6F0Qh/2AqsPbrUpljdEH0MFPgnsdWPNB58zAlsAJTIFZ6F2PCngJAuHjCaI1Xy5CJhHUfmyEJc8HIQ+5OFKwIyk14upOT4pXQeCO5F9RffZ1VuVrMlznegmeUim5o6DZfKkEzV28pp3lDBZWzIHavtCYJbXqI6ABoiGLXeXmWjoxK7v4w2O88pVw2eLBj8CGlfS6Mvdpw2+p1FWPj24svBqPL37V+xpceBQOT8lFlRltcwiAmZFpAAfAgnwfB6T0gcrAc9C5LWzLoXYxHwcjtd5nsQdId7rsg+B785qWn14Evs81wz1qpo9DuvbZpknSjdRYyeqr5GvVfrrnMemzhSFkpHAm9HlIkN39bw+dunVFfy4PSRxqIJBtNmCN0uO7z5t6Hc50mGj/TeYPeM4+mdsmfgGrJgmDS4KMQQXEa8ixJlEXINEJc/POEsN0LvrNakxOYsocgqDnGPMuCTOYpvR5HLsvH/f/HPMRlK0MKgJFMn4WCGzcizCVpbP1BsrrEMzTmlZXUfrkfNK+PuI5ST9FEbDHA/z8bctFTHBMWQubwbMQc+T7rL0oqFjontRyb/BU8h5WEMCUIevBAEqtGpvyyjKUFoDAWKCIMUsaHgt8FUpAXKW72QPjcGKubxnTvIBe1rLf61K3aO2TWu7qfJmzzN5U0gHNX6atXskOnE2W9y3eo1MOsZacsRYOe7+cDFyR2BNB96vwyt/2IOxXLV/6Lblz4/IlCtQPXxo0X12+nns3Hh61dk7MablDxHC3zk8gDik5S4O038xhir88AYOtLKASoEkNAJ66eIF3AJmLJX98boN6YenEMxaw5zxmjXsWW0etnAqM5s1cCptGE52M3bRaXm6YZ0oPSY1AAnDKcrnDf14zkuw5eZPcFOF3RF5U2cBGBuXK9H7uk/vxw4yEwtupekaSKL3Y4z7UWySs3ioTFPwg8NQhM1yGLd8OQG75P4CEP4ZlvItQelLMWW4FA9v5BV3LjRBXWS5s1TEuQgrCM1gxW7AHjd/NPcc8/DErBsXV97fwzGO6ePhmFqZN5aBrdQ1XlmNto3kLEHESMLBxH5wJN6MzV2D3YIWdV8PYC3He3X4eXlM2aK3xN5uD255bvDUPc4xeDt1cmHbDaVDugvJJ4DM16MX7gGAxTgaiCHJ5X02/Th+tHYbtfRdZ/aABS8DuE/BJMuxqMDeoF4AUAPGWJntzCaMx3+CnyT6x13OM/89OcvGxZ1vF/pV02P6eFxaJkisxkyQfcrZ1D513JQ5beCO7otxQ/FtgDn1byfiNcAYS6gTc3b36UM3tbKm5ZXFI6tJ8jYA81hUsIyB+nfmnGOuGEkHv2W232gWYTZ5V/zObS82HBtK+826BRcabAQ97SHfJtOufCyFatxYdLO1XO0fEegEA41HLzgiTf9NPXtHRXc3CPcFEfrN1ODJX1wu2+90nT74CKu1QwAABbxJREFUlimrfLgTnKh81m20ek1UbjvzzeRNYav8NiJQqUAbXIHdqJRDDRebL2AmA2DmDnN8hGLjoYpdl1bMpxvpW5oe5SJrRo/WrRnaJmh44WsH0QT57CRpd0CPCmZ1ORt+pMbvW9T91q5ieh4fgkCYNCifsqWJ/bueMwb/oDJ2wrMCWM9axbYG9UzOQ6sDZ+w8eHvXwYDwZ/F0DYBHHw5Al7CrOqbp7ugpD3xpxgxrveI8SKWeY6jI05OUPG0R2r2HnrCTOZUG/H4R2/IuA5TljTxugoRtFPswxfFRu9zg99h2ytAI1mYqORGeZuS2nOZ5C+jB7u5PYursVZg6w7jZB6RtUjV/P+e0fvyO204V2MO2TS87Gc/PtiuP9ky54/tu6z2nVEj/M01dEfpSPo/DrvV8sHF3lxl8NZ64YaONnTJMtL2nvE1a5e2JVrBV+qddztAdpUPwVPkWPLDYC+MM/Bg3X9zGLSOeZWA13alzTu9/aDxGoaXJPFsbvFXtO1vrt0NTtcOQg43SkoZx95v52LbgqgLBjN88lMWd8AB2MLXVxH5mPGAmkPkJHlUb8+cdnD3NGWrbNKudWXXtAOiWeAg3flG5v/R/u4r2ZRU+2kanynmNIn42rX/A3Nyz+8A/j0cR0CKrMEZAzWzr0WjPcB+tsto7HI2WKe2sPrcDoNXJk3Jk/63dWMZp31aWdRq+dbH+LRqqmKeqQ+a99kX4cZTWhNkCAPWb2jPCtZdVWumyjHaMtAOgJ+3XwVu73o33/T6BBUBc4Rbk4YEgJjWSqv3QwrMHH52gkuFAoAomKLJlbHk7GuNM5/NapnSmBe30gB66s+cNcdF+PrwZy1EGGtLaEt7SLlejz807Y+DqSTTCSKAYKX8SqsbNmr/YGM+n88JGys/TtE18pwb04B29Z2M240qguBsfvrQqS+y7uiyHGrf0lvv/eriWQgvnb/iGI2HebADtSLaNlp8HcD4+Gk/blO20gB68vfcsLLX8Jqbl5gLMuAnEgg7gGT+7QDD/xlTtpSM9DQRSx2roscA8Fv9sAEg72DhuP7UDoMcCzw6Vfu627j+ObHI1hhm74OEJXujwPS4W7Ed4aXVDkkRv6vmjgTU7MOYyRgH1aPYQJO0AlHawMdcazUfbAdBNO5/bDzx3a+njWJ9xBRYczfE9M7pm1BJ3gDwOJpXo7XNe2Y+fg51QGA3MFDhW+YSUdpia98BO1QB92BwGyzH+C9XHj7Px91UCmLm3fRRVscb5T+a+su/rzbunjrJZXzV9AdZJn9kE69aOdu/gtXbooXcweqQMbLCCX4J3MXpmeeiByQzHzRSRVx0smw9MAsx5lWz40Rq/WeDnZc50fLT6zLRt49K/UwF60xPV1XxtiruBcqcjvPAa4xH309UkumTeqyb+1nbw6FhAzjueoB4N2KOV5eV04uP0wE7n2DvuMIXjyl1n4h3BI/GI++lKpbBq0fKBJ8bpl9HIx+uz4Xo/yhgufzS9jWWtkNEos+3T422c6axwo22TBUCrbG+0ayy5I9ndAeRYnptAeTsNOcYLpAm4I2OhrsnqI5BHAnOmqMnIZG1pUk37k81mQLcKDJNppYkCqRnbm6FR/c3QTqaeOw1vO70kOx2NqgDKN/Bwefnyxnir7GzUy3SrZDfavNOk8XMbsz5ow+p5qgyeavlTZXdHbs4DnUbMOSNEW+GTTk+6o1+nJWc2j6GnxQHDgHg0MLKssbwxPZ12d3Q1eKAVvVGDyLZMNuOHRuCSpzGPlR8pvy0d025Gt8MYejp82gygp8OOjo5JeqCdZjkmWdUJsw/XC09YWIex44Hp8gB76U5PPV3eniI9nZvCKXJsR2zHAx0PdDzQ8UDHAx0PdDzQ8UDHAx0PdDzQ8UDHAx0PdDzQ8UDHAx0PdDzQ8UDHAx0PdDzQ8UDHAx0PdDzQ8UDHAx0PdDzQ8UDHA893D/x/vZZWdqs8tBEAAAAASUVORK5CYII="); }
+</style>
+<!-- ============================== Your app: logo (end) ============================== -->
+</body>
+</html>

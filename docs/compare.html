@@ -1,0 +1,244 @@
+<!doctype html>
+<!--
+# Compare: PandoPie and a conventional menu, side by side
+
+Two copies of the same address book: the PandoPie template on the left, and the same app with an ordinary BeerCSS
+menu (top bar, bottom bar, + button) on the right. Pick a task, press Start for one side and do the task there.
+The page counts every tap (a press of a finger, mouse or pen; a hold-and-flick in the pie is one tap) and every key,
+and times you from your first tap or key to the moment the task is done. Results stay in this browser.
+
+The frames must come from the same website as this page for the counting to work: GitHub Pages is fine, a file
+opened from disk is not. Both apps keep their contacts in the same IndexedDB database, so they show the same contacts;
+press Reload both after changing contacts in one of them.
+
+Licence: MIT. Source: https://github.com/Rob-McCormack/pando-pie-hackernoon
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PandoPie or a conventional menu? · side by side</title>
+<meta name="description" content="The PandoPie template and the same address book with a conventional menu, side by side, with a tap counter and a timer for set tasks.">
+<style>
+:root { color-scheme: light dark; --bg: #f7f6f2; --card: #fff; --text: #1d1b16; --muted: #5f5c53; --line: #dcd8cc; --accent: #795909; --accent-soft: #f5e8bd; --good: #356549; font: 16px/1.5 Inter, Roboto, "Helvetica Neue", Arial, sans-serif; }
+@media (prefers-color-scheme: dark) { :root { --bg: #15140f; --card: #1f1d17; --text: #ebe6d8; --muted: #b3ad9d; --line: #3a372d; --accent: #efd080; --accent-soft: #4a3d20; --good: #a9dcb5; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); }
+.wrap { max-width: 1100px; margin: 0 auto; padding: 20px 16px 40px; }
+h1 { margin: 0 0 4px; font-size: 1.5rem; line-height: 1.25; }
+h2 { margin: 0; font-size: 1.05rem; }
+p { margin: 0; }
+.muted { color: var(--muted); }
+a { color: var(--accent); }
+.intro { display: grid; gap: 8px; margin-bottom: 16px; max-width: 46rem; }
+.panel { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin-bottom: 16px; }
+.controls label { font-weight: 600; }
+select, button { font: inherit; color: inherit; }
+select { min-height: 44px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); max-width: 100%; }
+button { min-height: 44px; padding: 6px 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); cursor: pointer; }
+button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+button:disabled { opacity: .45; cursor: default; }
+#taskHint { flex-basis: 100%; }
+.frames { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 390px), 1fr)); gap: 16px; }
+.side { display: flex; flex-direction: column; gap: 10px; align-items: center; }
+.side-head { width: 100%; max-width: 400px; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; justify-content: space-between; }
+.side-head h2 a { color: inherit; text-decoration: none; }
+.side-head h2 a:hover { text-decoration: underline; }
+.readout { font-variant-numeric: tabular-nums; color: var(--muted); }
+.readout.live { color: var(--accent); font-weight: 600; }
+.readout.done { color: var(--good); font-weight: 600; }
+.phone { width: min(390px, 100%); height: clamp(560px, 78vh, 844px); border: 10px solid #2b2a26; border-radius: 34px; overflow: hidden; background: #000; box-shadow: 0 16px 40px rgb(0 0 0 / .18); }
+.phone.armed { border-color: var(--accent); }
+.phone iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--bg); }
+.results { margin-top: 24px; display: grid; gap: 12px; }
+.results-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { font-size: .85rem; color: var(--muted); font-weight: 600; }
+td.num, th.num { text-align: right; }
+.note { padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); }
+.note[hidden] { display: none; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="intro">
+    <h1>PandoPie or a conventional menu?</h1>
+    <p class="muted">The same address book twice: on the left with the PandoPie pie menu, on the right with the usual BeerCSS menu (a top bar, a bottom bar and a round + button). The contacts, windows and commands are the same, so only the menu differs.</p>
+    <p class="muted">Pick a task and press Start for one side, then do the task in that phone. It counts your taps and keys and times you from your first tap to the end of the task. Try each side a few times: the first go in each is mostly learning.</p>
+    <p>Open each on its own: <a href="index.html">PandoPie</a> · <a href="conventional.html">conventional menu</a></p>
+  </div>
+
+  <div class="panel controls">
+    <label for="task">Task</label>
+    <select id="task"></select>
+    <button type="button" class="primary" data-start="pie">Start in PandoPie</button>
+    <button type="button" class="primary" data-start="plain">Start in conventional</button>
+    <button type="button" id="stop" disabled>Stop</button>
+    <button type="button" id="reload">Reload both</button>
+    <p id="taskHint" class="muted" aria-live="polite"></p>
+  </div>
+  <p id="cantMeasure" class="note" hidden>This page can't look inside the two phones, so it can't count or time. That happens when the pages are opened as files from a disk. Open them from a website, such as GitHub Pages, and it works.</p>
+
+  <div class="frames">
+    <section class="side" aria-labelledby="pieName">
+      <div class="side-head"><h2 id="pieName"><a href="index.html">PandoPie</a></h2><span class="readout" id="readout-pie" aria-live="polite">Not started</span></div>
+      <div class="phone" id="phone-pie"><iframe id="frame-pie" src="index.html" title="PandoPie version"></iframe></div>
+    </section>
+    <section class="side" aria-labelledby="plainName">
+      <div class="side-head"><h2 id="plainName"><a href="conventional.html">Conventional menu</a></h2><span class="readout" id="readout-plain" aria-live="polite">Not started</span></div>
+      <div class="phone" id="phone-plain"><iframe id="frame-plain" src="conventional.html" title="Conventional menu version"></iframe></div>
+    </section>
+  </div>
+
+  <section class="panel results" aria-labelledby="resultsTitle">
+    <div class="results-head">
+      <h2 id="resultsTitle">Results</h2>
+      <div><button type="button" id="copy">Copy as a table</button> <button type="button" id="clear">Clear</button></div>
+    </div>
+    <p class="muted">Median of your runs for each task, with the number of runs. Taps include every press; keys include typing. Results stay in this browser only.</p>
+    <table>
+      <thead><tr><th>Task</th><th class="num">PandoPie</th><th class="num">Conventional</th></tr></thead>
+      <tbody id="summary"></tbody>
+    </table>
+    <details>
+      <summary>Every run</summary>
+      <table>
+        <thead><tr><th>Task</th><th>Version</th><th class="num">Taps</th><th class="num">Keys</th><th class="num">Seconds</th></tr></thead>
+        <tbody id="runs"></tbody>
+      </table>
+    </details>
+  </section>
+</div>
+
+<script>
+(function () {
+"use strict";
+const $ = s => document.querySelector(s);
+const NAMES = { pie: "PandoPie", plain: "Conventional" };
+const frames = { pie: $("#frame-pie"), plain: $("#frame-plain") };
+
+// ---- The tasks. Each starts from the app's first screen with no window open. setup() puts things in the state
+// the task needs; done() says when it's finished. Both read the app through its own commands and windows. ----
+const isOpen = (doc, name) => { const v = doc.getElementById("viewDlg"); return !!(v && v.open && doc.getElementById("viewName").textContent === name); };
+const TASKS = [
+  { id: "call", label: "Open Wei Chen and call", hint: "Open Wei Chen and tap the phone number. The call itself is skipped.", call: "Wei Chen" },
+  { id: "open", label: "Open Kenji Nakamura", hint: "Open Kenji Nakamura's contact, by the list or by searching.", done: (doc) => isOpen(doc, "Kenji Nakamura") },
+  { id: "search", label: "Search for “bikes” and open the match", hint: "Search for the word bikes and open the contact it finds.", setup: (app, doc) => { doc.getElementById("findInput").value = ""; }, done: (doc) => isOpen(doc, "Kenji Nakamura") && doc.getElementById("findInput").value.toLowerCase().includes("bike") },
+  { id: "new", label: "Start a new contact", hint: "Get to the empty New contact form.", done: (doc) => { const e = doc.getElementById("editDlg"); return !!(e && e.open && doc.getElementById("editTitle").textContent === "New contact"); } },
+  { id: "fav", label: "Make Ben Tremblay a favourite", hint: "Mark Ben Tremblay as a favourite.", setup: app => { const c = app.run("get", { id: "sample-2" }); if (c && c.favourite) return app.run("favourite", { id: "sample-2", on: false }); },
+    done: (doc, app) => { const c = app.run("get", { id: "sample-2" }); return !!(c && c.favourite); }, needs: "sample-2" },
+  { id: "dark", label: "Switch to the dark look", hint: "Change the appearance to Dark.", setup: app => app.run("look-light"), done: doc => doc.documentElement.dataset.theme === "dark" },
+  { id: "accent", label: "Change the accent colour to Ocean", hint: "Change the accent colour to Ocean (blue).", setup: app => app.run("accent-aspen"), done: doc => doc.documentElement.dataset.accent === "ocean" },
+  { id: "help", label: "Open Help", hint: "Open the Help window.", done: doc => { const h = doc.getElementById("helpDlg"); return !!(h && h.open); } },
+];
+$("#task").innerHTML = TASKS.map(t => `<option value="${t.id}">${t.label}</option>`).join("");
+const task = () => TASKS.find(t => t.id === $("#task").value);
+const showHint = () => { $("#taskHint").textContent = task().hint; };
+$("#task").addEventListener("change", showHint); showHint();
+
+// ---- Looking inside the frames: count presses and keys, catch the call ----
+let run = null;   // { side, task, taps, keys, t0, timer }
+let canMeasure = true;
+const docOf = side => { try { return frames[side].contentWindow.document; } catch (e) { return null; } };
+const appOf = side => { try { return frames[side].contentWindow.app; } catch (e) { return null; } };
+function attach(side) {
+  const win = frames[side].contentWindow, doc = docOf(side);
+  if (!doc) { canMeasure = false; $("#cantMeasure").hidden = false; return; }
+  const start = () => { if (run && run.side === side && !run.t0) { run.t0 = performance.now(); tick(); } };
+  win.addEventListener("pointerdown", () => { if (!run || run.side !== side) return; start(); run.taps++; show(); }, true);
+  win.addEventListener("keydown", e => { if (!run || run.side !== side || ["Shift", "Control", "Alt", "Meta"].includes(e.key)) return; start(); run.keys++; show(); }, true);
+  // A tap on a phone number or an email address would leave the page, so it is caught here. It finishes the call task.
+  win.addEventListener("click", e => {
+    const a = e.target.closest && e.target.closest('a[href^="tel:"], a[href^="mailto:"]');
+    if (!a) return;
+    e.preventDefault();
+    if (run && run.side === side && run.task.call && a.href.startsWith("tel:") && isOpen(doc, run.task.call)) finish(true);
+  }, true);
+}
+for (const side of Object.keys(frames)) {
+  frames[side].addEventListener("load", () => attach(side));
+  if (frames[side].contentDocument && frames[side].contentDocument.readyState === "complete") attach(side);
+}
+
+// ---- A run: Start sets the app up, then the clock starts at the first tap or key ----
+async function startRun(side) {
+  if (run) finish(false);
+  const t = task(), app = appOf(side), doc = docOf(side);
+  if (!app || !doc) { canMeasure = !!doc; $("#cantMeasure").hidden = !!doc; if (doc) say(side, "Still loading, try again", ""); return; }
+  if (t.needs && !app.run("get", { id: t.needs })) { say(side, "Reset samples first: that contact isn't there", ""); return; }
+  // From the first screen: close any window (Edit with unsaved changes asks first), and on the conventional side show Contacts.
+  if (app.trail().length) { const ok = await app.closeAll(); if (ok === false) { say(side, "Stopped: a window stayed open", ""); return; } }
+  if (app.commands().some(c => c.id === "settings")) await app.run("list");
+  if (t.setup) await t.setup(app, doc);
+  if (t.done && t.done(doc, app)) { say(side, "Already done before starting", ""); return; }
+  run = { side, task: t, taps: 0, keys: 0, t0: 0, timer: 0 };
+  document.querySelectorAll(".phone").forEach(p => p.classList.toggle("armed", p.id === "phone-" + side));
+  $("#stop").disabled = false;
+  show();
+  frames[side].focus();
+  poll();
+}
+function poll() {
+  if (!run) return;
+  const doc = docOf(run.side), app = appOf(run.side);
+  if (run.t0 && run.task.done && doc && run.task.done(doc, app)) { finish(true); return; }
+  run.timer = setTimeout(poll, 50);
+}
+function tick() { if (run && run.t0) { show(); requestAnimationFrame(tick); } }
+const secs = ms => (ms / 1000).toFixed(1);
+function show() {
+  if (!run) return;
+  const el = $("#readout-" + run.side);
+  el.className = "readout live";
+  el.textContent = run.t0 ? `${run.taps} tap${run.taps === 1 ? "" : "s"} · ${run.keys} key${run.keys === 1 ? "" : "s"} · ${secs(performance.now() - run.t0)} s` : "Ready: go when you like";
+}
+function say(side, text, cls) { const el = $("#readout-" + side); el.className = "readout " + (cls || ""); el.textContent = text; }
+function finish(done) {
+  if (!run) return;
+  const r = run; run = null; clearTimeout(r.timer);
+  document.querySelectorAll(".phone").forEach(p => p.classList.remove("armed"));
+  $("#stop").disabled = true;
+  if (!done || !r.t0) { say(r.side, "Stopped", ""); return; }
+  const ms = performance.now() - r.t0;
+  say(r.side, `Done: ${r.taps} tap${r.taps === 1 ? "" : "s"} · ${r.keys} key${r.keys === 1 ? "" : "s"} · ${secs(ms)} s`, "done");
+  results.push({ task: r.task.id, side: r.side, taps: r.taps, keys: r.keys, ms: Math.round(ms), at: Date.now() });
+  keep(); draw();
+}
+document.querySelectorAll("[data-start]").forEach(b => b.addEventListener("click", () => startRun(b.dataset.start)));
+$("#stop").addEventListener("click", () => finish(false));
+$("#reload").addEventListener("click", () => { finish(false); Object.values(frames).forEach(f => f.contentWindow.location.reload()); });
+
+// ---- Results, kept in this browser ----
+const KEY = "pandopie-compare-results";
+let results = [];
+try { results = JSON.parse(localStorage.getItem(KEY) || "[]"); } catch (e) { results = []; }
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(results)); } catch (e) {} };
+const median = a => { if (!a.length) return NaN; const s = a.slice().sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const labelOf = id => (TASKS.find(t => t.id === id) || { label: id }).label;
+function cell(task, side) {
+  const rs = results.filter(r => r.task === task && r.side === side);
+  if (!rs.length) return "–";
+  const taps = median(rs.map(r => r.taps)), keys = median(rs.map(r => r.keys)), s = secs(median(rs.map(r => r.ms)));
+  return `${taps} tap${taps === 1 ? "" : "s"}${keys ? ` + ${keys} key${keys === 1 ? "" : "s"}` : ""} · ${s} s (${rs.length})`;
+}
+function draw() {
+  const used = TASKS.filter(t => results.some(r => r.task === t.id));
+  $("#summary").innerHTML = used.length ? used.map(t => `<tr><td>${t.label}</td><td class="num">${cell(t.id, "pie")}</td><td class="num">${cell(t.id, "plain")}</td></tr>`).join("")
+    : `<tr><td colspan="3" class="muted">No runs yet.</td></tr>`;
+  $("#runs").innerHTML = results.slice().reverse().map(r => `<tr><td>${labelOf(r.task)}</td><td>${NAMES[r.side]}</td><td class="num">${r.taps}</td><td class="num">${r.keys}</td><td class="num">${secs(r.ms)}</td></tr>`).join("");
+}
+$("#copy").addEventListener("click", async () => {
+  const used = TASKS.filter(t => results.some(r => r.task === t.id));
+  const md = ["| Task | PandoPie | Conventional |", "| --- | --- | --- |"].concat(used.map(t => `| ${t.label} | ${cell(t.id, "pie")} | ${cell(t.id, "plain")} |`)).join("\n");
+  try { await navigator.clipboard.writeText(md); $("#copy").textContent = "Copied"; } catch (e) { $("#copy").textContent = "Couldn't copy"; }
+  setTimeout(() => { $("#copy").textContent = "Copy as a table"; }, 1600);
+});
+$("#clear").addEventListener("click", () => { if (confirm("Clear every result?")) { results = []; keep(); draw(); } });
+draw();
+})();
+</script>
+</body>
+</html>
