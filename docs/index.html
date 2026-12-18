@@ -62,6 +62,7 @@ Every action is a command, so people, scripts, tests and AI agents all go throug
 - `app.confirm(...)` returns a promise: `true` once the action has run, `false` for Cancel. Commands that destroy data still ask with it, even from code, and only a person can answer; the caller waits for the answer.
 - The example puts `app` on `window`. Its commands for code:
   - `app.run("back")` steps back one window, like the back arrow.
+  - `app.run("close")` closes every window and goes home, like the X; it asks first when the Edit window has unsaved changes.
   - `app.run("find", { text })` returns matching contacts (all of them with no text), and `app.run("get", { id })` one contact.
   - `app.run("save", { first, last, company, phone, email, notes })` adds a contact; with an `id` it changes only the fields given. It returns `{ ok, id, added, contact }`, or `{ ok: false, field, error }`.
   - `app.run("favourite", { id, on })` marks a contact as a favourite (`on: true`) or not (`on: false`), or switches it when `on` is left out; `save` takes `favourite` too. Favourites come first in the lists, with a star. Contacts saved before favourites existed have no `favourite` field and count as not favourite.
@@ -81,8 +82,10 @@ The app remembers the way you came, like Home › Contacts › Ann › Edit, and
 - `app.back()` goes one step: the window shrinks into the spot it grew from, and the one under it shows again. Back from the first window goes home, into the launcher. `app.trail()` lists the windows on the trail, home first.
 - Each step is an entry in the page's history, so the browser's back button, Android's back and the iPhone's swipe step back too, instead of leaving the page.
 - Esc steps back. So does `app.closeWindow` on the top window, so code that closes a window, like Delete, lands where you came from.
-- The back button is a BeerCSS round icon button (`<i aria-hidden="true">arrow_back</i>`, not a `<span>`) at the left of the top bar. A `<span>` with no class inside a round button is hidden by BeerCSS. The example colours its arrow with the accent (`--primary`) so it stands out. Give it `data-close` and a `[data-back-to]` inside it, and the kit fills in the name from the title of the window underneath (its `aria-labelledby`, or `data-title`).
-- New and Edit use the same top bar, and also have Cancel and Save on the right, so the phone's keyboard never covers them. On a narrow screen (600px or less) Cancel and Save show only their icons, an X and a check, so the bar fits; give such buttons the class `bar-action`, an icon, a `<span>` label and an `aria-label`. Back and Cancel both step back, and both ask before throwing away changes.
+- Every top bar has Back at the left and Close, an X, at the right. Both are BeerCSS round icon buttons with an inline SVG in `<i class="bar-icon">` (not a `<span>`: a `<span>` with no class inside a round button is hidden by BeerCSS), drawn with a heavier stroke than the icon font. Back is in the accent colour (`--primary`) so it stands out.
+- Back: give it `data-close` and a `[data-back-to]` inside it, and the kit fills in the name from the title of the window underneath (its `aria-labelledby`, or `data-title`). It steps back one window.
+- Close: give it `data-close-all`. It runs the `close` command, `app.closeAll()`, which closes every window and goes home, asking first if a window has unsaved changes. Esc and the phone's back still step back one window.
+- New and Edit use the same top bar and also have Save, just left of the X, so the phone's keyboard never covers it. On a narrow screen (600px or less) Save shows only its icon, a check, so the bar fits; give such buttons the class `bar-action`, an icon, a `<span>` label and an `aria-label`. Back and the X both ask before throwing away changes.
 - `leave` is a function that can hold Back: return `true` to go, or a promise of the answer. The example's Edit window uses it to ask with `app.confirm` before throwing away unsaved changes, whichever way you go back, and also before ⌘K, Ctrl+K or the command list closes it, or code shows a window that is under it. A `save` from code never moves the windows, so it can't throw away what a person is typing.
 
 ## The rules (keep these)
@@ -359,8 +362,14 @@ dialog.sheet[open] { display: flex; flex-direction: column; gap: 14px; }
 .list .fav-star { flex: none; font-size: 1.25rem; color: var(--primary); }
 #viewFav[aria-pressed="true"] > i { color: var(--primary); }
 .fav-check { margin-block-start: .25rem; }
-/* The back arrow at the left of each top bar takes the accent colour, so it stands out */
-dialog.max > header > nav > button.circle[data-close] > i { color: var(--primary); }
+/* Back (the arrow, top left) and Close (the X, top right) in every top bar. Both are drawn as SVG with a heavier
+   stroke than the icon font has. Back takes the accent colour so it stands out. BeerCSS forces a transparent
+   button's colour with !important, so these do too. */
+dialog.max header button.circle > i.bar-icon > svg { inline-size: 100%; block-size: 100%; }
+dialog.max > header > nav > button.circle[data-close] { color: var(--primary) !important; }
+dialog.max > header > nav > button.circle[data-close-all] { color: var(--on-surface) !important; }
+dialog.max > header > nav > button.circle:is([data-close], [data-close-all]) > i { color: inherit !important; }
+dialog.max > header > nav > .bar-close { margin-inline-start: .5rem; }
 .row svg { width: 18px; height: 18px; color: var(--on-surface-variant); }
 .list > li.empty { white-space: normal; justify-content: center; text-align: center; color: var(--on-surface-variant); cursor: default; gap: .5rem; }
 .count { flex: none; margin: 0; font-size: .8rem; text-align: center; color: var(--on-surface-variant); }
@@ -426,7 +435,7 @@ dialog.max header h5 { margin: 0; min-inline-size: 0; overflow: hidden; text-ove
 dialog.max header button { flex: none; }
 /* BeerCSS paints a round button's icon with the button colour. A transparent button inherits, so set the glyph itself. */
 dialog.max header button.circle > i { color: var(--on-surface); }
-/* On a phone, Cancel and Save in the New and Edit top bar show only their icons, so the bar never runs wider than the screen. */
+/* On a phone, Save in the New and Edit top bar shows only its icon, so the bar never runs wider than the screen. */
 dialog.max > header > nav { min-inline-size: 0; }
 @media (max-width: 600px) {
   dialog.max header .bar-action { inline-size: 2.5rem; min-inline-size: 2.5rem; padding: 0; gap: 0; border-radius: 50%; }
@@ -460,8 +469,9 @@ dialog.max > header > nav { min-inline-size: 0; }
 <dialog id="listDlg" class="max" aria-labelledby="listTitle">
   <header>
     <nav>
-      <button type="button" class="circle transparent" data-close aria-label="Back"><i aria-hidden="true">arrow_back</i><span data-back-to class="sr">Home</span></button>
+      <button type="button" class="circle transparent" data-close aria-label="Back"><i class="bar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg></i><span data-back-to class="sr">Home</span></button>
       <h5 id="listTitle" class="max">Contacts</h5>
+      <button type="button" class="circle transparent bar-close" data-close-all aria-label="Close" title="Close"><i class="bar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></i></button>
     </nav>
   </header>
   <div class="page-body">
@@ -474,8 +484,9 @@ dialog.max > header > nav { min-inline-size: 0; }
 <dialog id="searchDlg" class="max" aria-labelledby="searchTitle">
   <header>
     <nav>
-      <button type="button" class="circle transparent" data-close aria-label="Back"><i aria-hidden="true">arrow_back</i><span data-back-to class="sr">Home</span></button>
+      <button type="button" class="circle transparent" data-close aria-label="Back"><i class="bar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg></i><span data-back-to class="sr">Home</span></button>
       <h5 id="searchTitle" class="max">Search</h5>
+      <button type="button" class="circle transparent bar-close" data-close-all aria-label="Close" title="Close"><i class="bar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></i></button>
     </nav>
   </header>
   <div class="page-body">
@@ -492,9 +503,10 @@ dialog.max > header > nav { min-inline-size: 0; }
 <dialog id="viewDlg" class="max" aria-labelledby="viewName">
   <header>
     <nav>
-      <button type="button" class="circle transparent" data-close aria-label="Back"><i aria-hidden="true">arrow_back</i><span data-back-to class="sr">Home</span></button>
+      <button type="button" class="circle transparent" data-close aria-label="Back"><i class="bar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg></i><span data-back-to class="sr">Home</span></button>
       <h5 id="viewName" class="max"></h5>
       <button type="button" id="viewFav" class="circle transparent" aria-pressed="false" aria-label="Favourite" title="Favourite"><i aria-hidden="true">star</i></button>
+      <button type="button" class="circle transparent bar-close" data-close-all aria-label="Close" title="Close"><i class="bar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></i></button>
     </nav>
   </header>
   <div class="page-body">
@@ -507,14 +519,14 @@ dialog.max > header > nav { min-inline-size: 0; }
   </div>
 </dialog>
 
-<!-- New or Edit: a BeerCSS full-page dialog. Top bar: back (Cancel), title, Save. -->
+<!-- New or Edit: a BeerCSS full-page dialog. Top bar: back, title, Save, and the X that closes. -->
 <dialog id="editDlg" class="max" aria-labelledby="editTitle">
   <header>
     <nav>
-      <button type="button" class="circle transparent" data-close aria-label="Back"><i aria-hidden="true">arrow_back</i><span data-back-to class="sr">Home</span></button>
+      <button type="button" class="circle transparent" data-close aria-label="Back"><i class="bar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg></i><span data-back-to class="sr">Home</span></button>
       <h5 id="editTitle" class="max">New contact</h5>
-      <button type="button" class="border bar-action" data-close aria-label="Cancel" title="Cancel"><i aria-hidden="true">close</i><span>Cancel</span></button>
       <button type="submit" form="editForm" class="bar-action" aria-label="Save" title="Save"><i aria-hidden="true">check</i><span>Save</span></button>
+      <button type="button" class="circle transparent bar-close" data-close-all aria-label="Close" title="Close"><i class="bar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></i></button>
     </nav>
   </header>
   <form id="editForm" method="dialog" novalidate>
@@ -536,12 +548,13 @@ dialog.max > header > nav { min-inline-size: 0; }
 <dialog id="helpDlg" class="max" aria-labelledby="helpTitle">
   <header>
     <nav>
-      <button type="button" class="circle transparent" data-close aria-label="Back"><i aria-hidden="true">arrow_back</i><span data-back-to class="sr">Home</span></button>
+      <button type="button" class="circle transparent" data-close aria-label="Back"><i class="bar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg></i><span data-back-to class="sr">Home</span></button>
       <h5 id="helpTitle" class="max">Help</h5>
+      <button type="button" class="circle transparent bar-close" data-close-all aria-label="Close" title="Close"><i class="bar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></i></button>
     </nav>
   </header>
   <div class="doc-body">
-    <div><h3>The pie</h3><p>Tap anywhere and the pie opens where you tapped. Tap a command, or hold and flick toward one without lifting. Each command opens its own screen. The arrow at the top left goes back one step, and so do your browser's back button and your phone's back gesture. Tap outside the pie or press <kbd>Esc</kbd> to close it.</p></div>
+    <div><h3>The pie</h3><p>Tap anywhere and the pie opens where you tapped. Tap a command, or hold and flick toward one without lifting. Each command opens its own screen. The arrow at the top left goes back one step, and so do your browser's back button and your phone's back gesture. The X at the top right closes every window and takes you home. Tap outside the pie or press <kbd>Esc</kbd> to close it.</p></div>
     <div><h3>Where things are</h3><p>Up is Contacts. Clockwise from there: New, Search, Appearance near the bottom, Help, About, and Reset samples.</p></div>
     <div><h3>The middle</h3><p>On the first ring the middle opens a list of every command: type a few letters to find one. On an inner ring it goes back.</p></div>
     <div><h3>Favourites</h3><p>Tap the star at the top of a contact to make it a favourite, or tick Favourite in Edit. Favourites come first in Contacts and Search, with a star beside them. Tap the star again to unmark one.</p></div>
@@ -554,8 +567,9 @@ dialog.max > header > nav { min-inline-size: 0; }
 <dialog id="aboutDlg" class="max" aria-labelledby="aboutTitle">
   <header>
     <nav>
-      <button type="button" class="circle transparent" data-close aria-label="Back"><i aria-hidden="true">arrow_back</i><span data-back-to class="sr">Home</span></button>
+      <button type="button" class="circle transparent" data-close aria-label="Back"><i class="bar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg></i><span data-back-to class="sr">Home</span></button>
       <h5 id="aboutTitle" class="max">About</h5>
+      <button type="button" class="circle transparent bar-close" data-close-all aria-label="Close" title="Close"><i class="bar-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></i></button>
     </nav>
   </header>
   <div class="doc-body">
@@ -1291,6 +1305,15 @@ const PandoPieApp = (() => {
       }
       return true;
     }
+    // The X at the top right: close every window and go home, asking first if a window has unsaved changes.
+    // Returns true, or a promise of true once closed and false if the person chose to stay.
+    function closeAll() {
+      if (!trail.length) return false;
+      const go = () => back(trail.length, false, true);
+      const ok = mayLeaveAll();
+      if (ok === true) return go();
+      return Promise.resolve(ok).then(yes => yes === true && go());
+    }
     // Close every window on the trail at once.
     function clearTrail() {
       if (finishStep) finishStep();
@@ -1623,7 +1646,7 @@ const PandoPieApp = (() => {
     }, 0);
 
     const trailNow = () => trail.map(t => t.d);
-    return { version: PandoPie.version, pie, confirm, openPie, openCommands, openWindow, closeWindow, show, back, trail: trailNow, icon, commands, tools, check, run };
+    return { version: PandoPie.version, pie, confirm, openPie, openCommands, openWindow, closeWindow, closeAll, show, back, trail: trailNow, icon, commands, tools, check, run };
   };
 })();
 </script>
@@ -1768,7 +1791,10 @@ function show(sel, opts) {
   return app.show($(sel), opts);
 }
 document.querySelectorAll("dialog").forEach(d => {
-  d.addEventListener("click", e => { if (e.target === d || e.target.closest("[data-close]")) app.closeWindow(d); });
+  d.addEventListener("click", e => {
+    if (e.target.closest("[data-close-all]")) app.run("close");   // the X: every window closes, home again
+    else if (e.target === d || e.target.closest("[data-close]")) app.closeWindow(d);
+  });
 });
 
 // A list of contacts: tap a row to open it. Searched words are marked.
@@ -2016,6 +2042,7 @@ const commands = {
     input: input(Object.assign({ id: ID }, CONTACT)), run: (it, path, a) => saveContact(a) },
   // Not in the menu: steps back one window, like the back arrow, Esc or the browser's back.
   back: { label: "Back", icon: "arrow-left", description: "Step back one window, like the back arrow.", disabled: () => !app.trail().length, run: () => app.back() },
+  close: { label: "Close", icon: "x", description: "Close every window and go home, like the X at the top right. A window with unsaved changes asks first; resolves false if the person stays.", disabled: () => !app.trail().length, run: () => app.closeAll() },
 };
 for (const [k, label, ic] of LOOKS) commands["look-" + k] = { label, icon: ic, description: `Appearance: ${label.toLowerCase()}.`, checked: () => cfg.appearance === k, run: () => { setCfg({ appearance: k }); return true; } };
 for (const [k, label, hex] of ACCENTS) commands["accent-" + k] = { label, swatch: hex, description: `Accent colour: ${label}.`, checked: () => cfg.accent === k, run: () => { setCfg({ accent: k }); return true; } };
